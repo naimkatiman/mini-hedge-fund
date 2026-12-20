@@ -18,7 +18,7 @@ Nothing else.
 
 1. Get the code: click **Code > Download ZIP** on GitHub and unzip it, or
    ```
-   git clone https://github.com/RoboMarket-Investment/mini-hedge-fund
+   git clone https://github.com/naimkatiman/mini-hedge-fund
    cd mini-hedge-fund
    ```
 2. Open a terminal **inside that folder** (the one that contains `fund.py`):

@@ -24,7 +24,7 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/RoboMarket-Investment/mini-hedge-fund"
+Homepage = "https://github.com/naimkatiman/mini-hedge-fund"
 
 [project.scripts]
 mini-hedge-fund = "hedgefund.cli:main"
