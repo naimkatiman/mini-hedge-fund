@@ -32,6 +32,12 @@ jobs:
       - name: Demo smoke run
         run: python fund.py --once --demo --no-browser --data-dir ./tmpdata
 
+      - name: Long replay and export smoke run
+        run: |
+          python fund.py --long-replay --demo
+          python fund.py --demo --export ./tmpsite --data-dir ./tmpdata-export --no-browser
+          python -c "import pathlib, sys; sys.exit(0 if (pathlib.Path('tmpsite') / 'static' / 'app.js').is_file() else 1)"
+
       - name: Installed package smoke run
         run: |
           python -m pip install .

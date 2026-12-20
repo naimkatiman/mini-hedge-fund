@@ -6,6 +6,9 @@
 
 const ICONS = "static/assets/icons/";
 const POLL_MS = 10000;
+/** A published track record (``--export``): a static copy of the page that reads state.json, refreshed hourly. */
+const STATIC = document.documentElement.dataset.static === "1";
+const STATIC_POLL_MS = 5 * 60 * 1000;
 const LIVE_VERDICT_MIN_MS = 24 * 3600e3; // before a day, the live comparison mostly measures entry fees
 const ROWS = 8;
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -276,6 +279,7 @@ function statusInfo(d) {
   if (st === "error") return { cls: "st-err", label: "Outage" };
   if (st === "degraded") return { cls: "st-warn", label: "Degraded" };
   const demo = d.mode === "demo";
+  if (STATIC) return { cls: demo ? "st-demo" : "st-live", label: demo ? "Demo record" : "Hourly record" };
   return { cls: demo ? "st-demo" : "st-live", label: demo ? "Demo" : (st === "starting" ? "Starting" : "Live") };
 }
 function renderHeader() {
@@ -312,7 +316,12 @@ function renderBanners() {
   const d = ui.data;
   const out = [];
   const add = (cls, title, body) => out.push('<div class="banner ' + cls + '">' + icon("warmup", 32, " data-still") + "<div><strong>" + esc(title) + "</strong> " + esc(body) + "</div></div>");
-  if (ui.conn === "offline") add("err", "Can't reach the fund.", "Retrying every 10 seconds.");
+  if (STATIC && d && d.account) {
+    add("info", "A public track record.", "This paper fund has traded on its own since " +
+      new Date(toMs(d.account.inception)).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) +
+      ", updated every hour. Paper money only: nothing here is advice. Run your own copy with one command.");
+  }
+  if (ui.conn === "offline") add("err", STATIC ? "Can't load the track record." : "Can't reach the fund.", STATIC ? "Retrying in 5 minutes." : "Retrying every 10 seconds.");
   if (d && d.status && d.status.state === "error") {
     add("err", "Prices paused.", (sentence(d.status.message) || "Every price source failed.") + " No trades until prices return." +
       (d.status.last_good_update ? " Showing the last good update." : ""));
@@ -1907,7 +1916,18 @@ async function poll() {
 }
 function startPolling() { if (!pollTimer) { poll(); pollTimer = setInterval(poll, POLL_MS); } }
 function stopPolling() { if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } }
+async function pollStatic() {
+  try {
+    const res = await fetch("state.json", { cache: "no-store" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    onState(await res.json());
+    setConn("stream");
+  } catch (err) {
+    setConn("offline");
+  }
+}
 function connect() {
+  if (STATIC) { pollStatic(); setInterval(pollStatic, STATIC_POLL_MS); return; }
   if (!window.EventSource) { startPolling(); return; }
   source = new EventSource("/api/stream");
   source.addEventListener("state", (e) => {
@@ -1991,7 +2011,13 @@ bindHero();
 bindStrategies();
 bindMarkets();
 bindActivity();
-bindReset();
+if (STATIC) {
+  // nothing on a published record can be changed: no reset, and the CSV is a file beside the page
+  $("reset-btn").hidden = true;
+  document.querySelectorAll('a[href="/api/export.csv"]').forEach((a) => a.setAttribute("href", "trades.csv"));
+} else {
+  bindReset();
+}
 bindTheme();
 bindHeader();
 setInterval(updateClock, 1000);

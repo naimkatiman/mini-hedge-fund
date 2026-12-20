@@ -1,0 +1,71 @@
+name: Public track record
+
+# A paper fund that runs here every 30 minutes and publishes its dashboard to GitHub Pages.
+# Off until you opt in: set the repository variable TRACK_RECORD to "on"
+# (Settings > Secrets and variables > Actions > Variables) and set Pages to "GitHub Actions"
+# (Settings > Pages > Source). Paper money only: nothing here can trade for real.
+#
+# The fund itself (a SQLite file) is kept on the branch "track-record-data", replaced on every
+# run, so the history of main never grows.
+
+on:
+  schedule:
+    - cron: "7,37 * * * *"  # twice an hour: no 15-minute candle is skipped, even if a run is late
+  workflow_dispatch:
+
+permissions:
+  contents: write  # to save the fund on the track-record-data branch
+  pages: write
+  id-token: write
+
+concurrency:
+  group: track-record
+  cancel-in-progress: false
+
+jobs:
+  run:
+    if: vars.TRACK_RECORD == 'on'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Load the saved fund
+        run: |
+          mkdir -p track
+          if git fetch --depth=1 origin track-record-data; then
+            git archive FETCH_HEAD | tar -x -C track
+            echo "Resuming the saved fund."
+          else
+            echo "No saved fund yet: starting a new one."
+          fi
+
+      - name: One price check, then export the dashboard
+        # a feed outage exits 1; the record is still published, showing the outage
+        run: python fund.py --export site --data-dir track --no-browser || echo "::warning::Price check reported an error"
+
+      - name: Save the fund
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd track
+          git init -q -b track-record-data
+          rm -f fund.lock  # the lock is only meaningful while a run holds it
+          git add -A  # fund.db, plus its -wal file if SQLite left one
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "Track record data ($(date -u +%Y-%m-%dT%H:%MZ))"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:track-record-data
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - id: deploy
+        uses: actions/deploy-pages@v4

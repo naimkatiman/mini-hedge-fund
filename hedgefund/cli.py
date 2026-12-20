@@ -271,6 +271,20 @@ def run_once(config: Config, engine: Engine) -> int:
     return 1 if state["status"]["state"] == "error" else 0
 
 
+def run_export(config: Config, engine: Engine) -> int:
+    """``--export DIR``: one poll, the long replays, then the dashboard as static files (for GitHub Pages)."""
+    from .export import export_site
+
+    status = run_once(config, engine)
+    try:
+        engine.refresh_long_replays()
+    except Exception as exc:  # the record is still worth publishing without them
+        print(f"Long replays not available: {exc}", file=sys.stderr)
+    files = export_site(engine.snapshot(), engine.all_trades(), config.export_dir)
+    print(f"Exported {len(files)} files and the page assets to {config.export_dir}")
+    return status
+
+
 def run_long_replay(config: Config, feed) -> int:
     """``--long-replay``: the same strategies, fees and slippage on four candle sizes. No fund is touched."""
     from .robustness import compute, format_table
@@ -312,6 +326,8 @@ def main(argv=None, prog: str = "mini-hedge-fund") -> int:
         except (StoreError, OSError) as exc:
             print(f"Cannot open the saved fund: {exc}", file=sys.stderr)
             return 1
+        if config.export_dir:
+            return run_export(config, engine)
         return run_once(config, engine) if config.once else run_live(config, engine, lock)
     finally:
         lock.release()

@@ -98,6 +98,28 @@ real answer.) The long replays use Kraken's newest 720 candles at each size, wit
 backup for hourly and daily candles. They are refreshed every 6 hours and never touch your paper
 fund.
 
+## Publish a public track record (optional)
+
+Anyone can claim a strategy works. A paper fund that has traded in public, every hour, for months,
+with every trade listed, is harder to argue with. `--export` makes one:
+
+```
+python fund.py --export site
+```
+
+That does one price check and writes the dashboard into the `site` folder as plain files
+(`index.html`, `state.json`, `trades.csv`, a `badge.svg` for your README and `summary.json`).
+Any static host can serve it, and nothing on the published page can change the fund.
+
+To have GitHub run it for you every 30 minutes, for free, on your fork:
+
+1. **Settings > Pages > Source**: choose **GitHub Actions**.
+2. **Settings > Secrets and variables > Actions > Variables**: add `TRACK_RECORD` with the value `on`.
+3. **Actions > Public track record > Run workflow** to start it now.
+
+The fund is saved on a branch called `track-record-data` (replaced on every run, so it stays
+small). The page says plainly that it is a published paper fund.
+
 ## How the two strategies work
 
 The $10,000 is split equally between the strategies, and each strategy splits its share equally
@@ -151,6 +173,7 @@ is shown as stale and is never traded on.
 | `--demo` | off | Made-up prices, no internet, labelled DEMO everywhere. |
 | `--no-browser` | off | Do not open the browser automatically. |
 | `--data-dir` | `./data` (`./data/demo` with `--demo`) | Folder where the fund is saved. |
+| `--export DIR` | off | Do one price check, then write the dashboard to `DIR` as static files (see "Publish a public track record"). |
 | `--long-replay` | off | Replay both strategies on 15-minute, hourly, 4-hour and daily candles, print the table and exit. Touches no fund. |
 | `--once` | off | Do one price check, print a summary, and exit (handy for scheduled jobs: run it at least hourly so no candle is skipped). |
 | `--version` | | Print the version and exit. |

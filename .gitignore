@@ -1,6 +1,9 @@
 # Saved fund (SQLite) and CI smoke-test data
 data/
 tmpdata*/
+tmpsite/
+site/
+track/
 *.db
 *.db-wal
 *.db-shm

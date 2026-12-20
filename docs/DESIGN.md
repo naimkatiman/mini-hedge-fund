@@ -36,6 +36,7 @@ hedgefund/strategies.py      # Strategy base, TrendFollowing, MeanReversion, reg
 hedgefund/portfolio.py       # Portfolio accounting, sleeves, fees, metrics
 hedgefund/backtest.py        # replay strategies over candles -> result dict
 hedgefund/robustness.py      # long replays on 1h, 4h and 1d candles, and their honest summary
+hedgefund/export.py          # --export DIR: the dashboard as static files (public track record)
 hedgefund/store.py           # SQLite persistence
 hedgefund/engine.py          # Engine: loop thread, snapshot, pub/sub, reset
 hedgefund/server.py          # ThreadingHTTPServer: dashboard + JSON + SSE
