@@ -18,6 +18,7 @@ from . import __version__
 from .backtest import LOOKBACK, run_backtest, trade_closed_candle
 from .config import Config
 from .market import DAY, SOURCE_LABELS, TIMEFRAME, Candle, DemoFeed, Quote, Reference, describe_error
+from .robustness import REFRESH_SECONDS, RETRY_SECONDS, long_replays, robustness_state
 from .portfolio import Benchmark, Portfolio, Trade, downsample, iso, max_drawdown_pct, pct_change, sharpe_ratio
 from .store import Store, StoreError, thin_snapshots
 from .strategies import STRATEGIES, Strategy
@@ -92,6 +93,11 @@ class Engine:
         self._backtest: dict | None = None
         self._backtest_key: tuple | None = None
         self._backtest_at = 0.0
+        self._long_rows: list[dict] = []  # 1h, 4h and 1d replays, from their own thread
+        self._long_errors: dict[str, str] = {}
+        self._long_at: float | None = None
+        self._long_thread: threading.Thread | None = None
+        self._long_wake = threading.Event()  # set by reset() to recompute straight away
 
         self._status = "starting"
         self._message = "Loading market data"
@@ -197,9 +203,11 @@ class Engine:
                 self.benchmark.ensure_entries(self.portfolio.prices)
                 self._series.append((now, self.portfolio.equity(), self.benchmark.value(self.portfolio.prices)))
             self._save(now, snapshot=self._series[-1] if self._series else None)
+            self._long_rows, self._long_errors, self._long_at = [], {}, None  # strategies may have changed
             self._state = self._build_state(now)
             state = self._state
         self._publish(state)
+        self._long_wake.set()
 
     # ----- the poll -----
 
@@ -480,11 +488,49 @@ class Engine:
                 for t, eq, bench in downsample(self._series, CURVE_POINTS)
             ],
             "backtest": self._backtest,
+            "robustness": robustness_state(self._backtest, self._long_rows, self._long_errors,
+                                           self.strategies, self._long_at),
             "events": [
                 {"time": iso(t), "level": level, "message": message}
                 for t, level, message in list(self._events)[-STATE_EVENTS:][::-1]
             ],
         }
+
+    # ----- long replays -----
+
+    def refresh_long_replays(self) -> bool:
+        """Re-run the 1h, 4h and 1d replays. Slow (several downloads), so it runs off the poll thread.
+
+        Returns True when every timeframe worked. Never touches the paper fund.
+        """
+        with self._lock:
+            symbols, strategies = list(self.symbols), list(self.strategies)
+            capital, fee, slippage = self.portfolio.starting_capital, self.portfolio.fee, self.portfolio.slippage
+        rows, errors = long_replays(self.feed.history, symbols, strategies, capital, fee, slippage)
+        with self._lock:
+            now = self._clock()
+            first = self._long_at is None
+            self._long_rows, self._long_errors, self._long_at = rows, errors, now
+            if first and rows:
+                longest = rows[-1]
+                self._log(now, "info", f"Long replays finished, up to {longest['span']} of daily candles")
+            for name, error in errors.items():
+                self._log(now, "warning", f"{name} replay not available: {error}")
+            self._state = self._build_state(now)
+            state = self._state
+        self._publish(state)
+        return not errors
+
+    def _run_long(self) -> None:
+        while not self._stop_event.is_set():
+            try:
+                ok = self.refresh_long_replays()
+            except Exception as exc:  # a failed long replay must never stop the fund
+                ok = False
+                with self._lock:
+                    self._log(self._clock(), "warning", f"Long replays failed: {describe_error(exc)}")
+            self._long_wake.wait(REFRESH_SECONDS if ok else RETRY_SECONDS)
+            self._long_wake.clear()
 
     def _sharpe(self) -> float | None:
         value = sharpe_ratio([(t, eq) for t, eq, _ in self._series])
@@ -618,9 +664,14 @@ class Engine:
         self._stop_event.clear()
         self._thread = threading.Thread(target=self._run, name="mini-hedge-fund-engine", daemon=True)
         self._thread.start()
+        if getattr(self.feed, "history", None) and not (self._long_thread and self._long_thread.is_alive()):
+            self._long_thread = threading.Thread(target=self._run_long, name="mini-hedge-fund-long-replays",
+                                                 daemon=True)
+            self._long_thread.start()
 
     def stop(self, timeout: float = 5.0) -> None:
         self._stop_event.set()
+        self._long_wake.set()
         if self._thread and self._thread is not threading.current_thread():
             self._thread.join(timeout)
 

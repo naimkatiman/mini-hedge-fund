@@ -70,6 +70,34 @@ The terminal also prints one line per price check:
 12:01:00  equity $10,231.40 (+2.31%)  BTC 47,215  ETH 1,562  SOL 57.9  GOLD 3,658  | 1 trade: trend BUY 0.021 BTC @ 47,215
 ```
 
+## Does it hold up? (long replays)
+
+Seven days can be luck. So the dashboard also replays both strategies on longer candles: about
+**3 weeks of hourly candles, 3 months of 4-hour candles and 1.5 years of daily candles**, with the
+same code, fees and slippage. The **Does it hold up?** table shows each strategy against
+buy-and-hold in every period, and says plainly when neither beats it. A strategy that wins on one
+candle size and loses on the rest is probably luck.
+
+You can also get the table straight in the terminal, without starting a fund:
+
+```
+python fund.py --long-replay
+```
+
+```
+Candles  Period     Buy & hold  Trend Following          Mean Reversion
+-------  ---------  ----------  -----------------------  -------------------------
+15m      7 days     +1.31%      -3.24% lost (45 trades)  -5.97% lost (101 trades)
+1h       3 weeks    +0.83%      -5.77% lost (52 trades)  -6.26% lost (84 trades)
+4h       3 months   +4.22%      -0.18% lost (51 trades)  +2.36% lost (96 trades)
+1d       1.5 years  -14.25%     -8.95% beat (57 trades)  +19.35% beat (115 trades)
+```
+
+(That example is `--long-replay --demo`, on made-up prices. Run it without `--demo` for today's
+real answer.) The long replays use Kraken's newest 720 candles at each size, with Coinbase as the
+backup for hourly and daily candles. They are refreshed every 6 hours and never touch your paper
+fund.
+
 ## How the two strategies work
 
 The $10,000 is split equally between the strategies, and each strategy splits its share equally
@@ -123,6 +151,7 @@ is shown as stale and is never traded on.
 | `--demo` | off | Made-up prices, no internet, labelled DEMO everywhere. |
 | `--no-browser` | off | Do not open the browser automatically. |
 | `--data-dir` | `./data` (`./data/demo` with `--demo`) | Folder where the fund is saved. |
+| `--long-replay` | off | Replay both strategies on 15-minute, hourly, 4-hour and daily candles, print the table and exit. Touches no fund. |
 | `--once` | off | Do one price check, print a summary, and exit (handy for scheduled jobs: run it at least hourly so no candle is skipped). |
 | `--version` | | Print the version and exit. |
 
@@ -217,8 +246,10 @@ internet needed).
 
 ## Honest limitations
 
-- **Seven days is a tiny sample.** A good or bad replay can be luck. Watch the live fund for weeks
-  before drawing conclusions.
+- **Seven days is a tiny sample.** A good or bad replay can be luck. The long replays help, but
+  even 1.5 years is one market regime. Watch the live fund for weeks before drawing conclusions.
+- **The long replays are still replays.** The strategies' settings were not tuned on them, but
+  every replay looks back at prices that are already known. Only the live fund is a true test.
 - **Simulated fills.** Trades fill at the last price plus fixed slippage (0.05%) and Kraken's taker
   fee (0.26%). Real orders can fill worse, especially in fast markets.
 - **15-minute candles only.** It does not react to moves inside a candle.

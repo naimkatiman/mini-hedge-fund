@@ -1238,6 +1238,73 @@ function renderStrategies() {
     if (popEl._html !== pop) { popEl.innerHTML = pop; popEl._html = pop; }
   });
 }
+// ---------- does it hold up? (the long replays) ----------
+const CANDLE_WORDS = { "15m": "15-minute candles", "1h": "hourly candles", "4h": "4-hour candles", "1d": "daily candles" };
+/** Fund (teal) against buy-and-hold (grey) over one period, both from the same start. */
+function huSpark(curve) {
+  const pts = (curve || []).filter((p) => isNum(p.equity) && isNum(p.benchmark));
+  if (pts.length < 2) return "";
+  const all = pts.flatMap((p) => [p.equity, p.benchmark]);
+  const lo = Math.min(...all), hi = Math.max(...all), span = hi - lo || 1;
+  const line = (key) => pts.map((p, i) => (i / (pts.length - 1) * 100).toFixed(2) + "," + (22 - ((p[key] - lo) / span) * 20).toFixed(2)).join(" ");
+  return '<svg class="hu-sp" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true">' +
+    '<polyline points="' + line("benchmark") + '" fill="none" stroke="var(--hold-line)" stroke-width="1.5" vector-effect="non-scaling-stroke" stroke-dasharray="3 3"/>' +
+    '<polyline points="' + line("equity") + '" fill="none" stroke="var(--fund)" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>';
+}
+function renderHoldsUp() {
+  const d = ui.data, rb = d.robustness, grid = $("hu-grid");
+  if (!rb || !grid) return;
+  const strategies = d.strategies || [];
+  const byId = Object.fromEntries(strategies.map((s) => [s.id, s]));
+  const periods = rb.periods || [];
+  const tally = rb.strategies || [];
+  const name = (id) => (byId[id] ? plainName(byId[id]) : id);
+  const longest = periods.length ? periods[periods.length - 1].span : null;
+  // the heading answers the section's question in a few words
+  const best = tally.slice().sort((a, b) => b.beat - a.beat || b.edge_points - a.edge_points)[0];
+  let heading = "Does it hold up?";
+  if (!rb.pending && best && best.of >= 2) {
+    heading = best.beat === best.of ? name(best.id) + " beats buy-and-hold every time" :
+      best.beat === 0 ? "No robot beats buy-and-hold over time" :
+      name(best.id) + " beats buy-and-hold in " + best.beat + " of " + best.of;
+  }
+  setHeading("hold-h", heading);
+  // the server's verdict uses the engine's names; the page says the same thing with the robots' plain names
+  let lede = "Not enough candles to replay yet.";
+  if (rb.pending) lede = "Replaying the same robots on hourly, 4-hour and daily candles: up to about 1.5 years of " + dataWord(d) + " prices.";
+  else if (best && longest) {
+    const n = best.of, others = tally.length === 2 ? "Neither robot" : "No robot";
+    lede = best.beat === n && n >= 2 ? name(best.id) + " beat buy-and-hold in every period tested, up to " + longest + "." :
+      best.beat * 2 > n ? name(best.id) + " beat buy-and-hold in " + best.beat + " of " + n + " periods, up to " + longest + "." :
+      best.beat === 0 ? others + " beat buy-and-hold in any period, up to " + longest + ". That is a common, honest result: simple rules rarely beat holding after fees." :
+      "No robot beat buy-and-hold in most periods (best: " + name(best.id) + ", " + best.beat + " of " + n + "). A good short replay can be luck.";
+  }
+  setHtml($("hu-lede"), esc(lede));
+  const head = '<div class="hu-row hu-hd" role="row"><span role="columnheader">Period</span><span role="columnheader">Hold</span>' +
+    strategies.map((s) => '<span role="columnheader">' + esc(plainName(s)) + "</span>").join("") + "</div>";
+  const rows = periods.map((p) => {
+    const hold = p.benchmark_return_pct;
+    const cells = strategies.map((s) => {
+      const r = (p.strategies || []).find((x) => x.id === s.id);
+      if (!r) return '<span role="cell" class="muted">\u2013</span>';
+      const gap = r.return_pct - hold, cls = r.beat_hold ? "up" : "down";
+      return '<span role="cell" class="hu-c" title="' + esc(plainName(s) + ": " + signedPct(r.return_pct) + " with " + r.trades + " trades, " + signedNum(gap, 1) + " points against holding") + '">' +
+        '<b class="' + cls + '">' + esc(signedPct(r.return_pct)) + '</b><small class="' + cls + '">' + esc(fmtNum(Math.abs(gap), 1, 1)) + (r.beat_hold ? " pts ahead" : " pts behind") + "</small></span>";
+    }).join("");
+    const missing = p.missing ? " (without " + Object.keys(p.missing).join(", ") + ")" : "";
+    return '<div class="hu-row" role="row"><span role="rowheader" class="hu-p"><b>' + esc(p.span) + "</b><small class=\"muted\">" + esc((CANDLE_WORDS[p.timeframe] || p.timeframe) + missing) + "</small>" + huSpark(p.curve) + "</span>" +
+      '<span role="cell" class="hu-c"><b class="' + direction(hold, 2) + '">' + esc(signedPct(hold)) + "</b></span>" + cells + "</div>";
+  }).join("");
+  const waiting = rb.pending ? '<div class="hu-row hu-wait" role="row"><span role="cell" class="muted">Downloading longer candles\u2026</span></div>' : "";
+  setHtml(grid, head + rows + waiting);
+  grid.style.setProperty("--hu-cols", String(strategies.length));
+  const errs = Object.keys(rb.errors || {});
+  const foot = [];
+  if (errs.length) foot.push(errs.map((k) => (CANDLE_WORDS[k] || k)).join(", ").replace(/^./, (c) => c.toUpperCase()) + " not available right now.");
+  foot.push("Same code, fees and slippage as the paper fund. Long or flat only." + (longest ? " A strategy that only wins on one candle size is probably luck." : ""));
+  if (rb.computed_at) { const a = ago(rb.computed_at); foot.push("Updated " + (a === "now" ? "just now" : a + " ago") + "."); }
+  setHtml($("hu-foot"), esc(foot.join(" ")));
+}
 /** Trade bars: point at one to read it; the card's race button shows that robot alone in the hero. */
 function bindStrategies() {
   const box = $("strategies");
@@ -1818,7 +1885,7 @@ function onState(d) {
   // warm the icon cache only after the first state: the stream and the scene must not queue behind images
   if (!ui.preloaded) { ui.preloaded = true; setTimeout(preloadIcons, 0); }
   chooseDefaultView();
-  const sections = [renderHeader, renderBanners, renderHero, renderStrategies, renderMarkets, renderActivity, renderFooter];
+  const sections = [renderHeader, renderBanners, renderHero, renderStrategies, renderHoldsUp, renderMarkets, renderActivity, renderFooter];
   sections.forEach((fn) => { try { fn(); } catch (err) { console.error(fn.name, err); } });
 }
 function setConn(conn) {

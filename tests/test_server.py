@@ -25,7 +25,7 @@ PAGE_FILES = ("index.html", "app.js", "scene.js", "app.css")
 
 STATE_KEYS = {
     "version", "mode", "status", "account", "strategies", "markets", "positions",
-    "trades", "equity_curve", "backtest", "events",
+    "trades", "equity_curve", "backtest", "robustness", "events",
 }
 
 
@@ -166,8 +166,31 @@ def make_state(now=None, live_points=240, with_trades=True, mode="live", status=
                      "equity_curve": replay_curve,
                      "verdict": "Over the last 7 days the fund returned {:+.2f}% vs buy-and-hold {:+.2f}%.".format(
                          ret(fund_replay[-1]), ret(bench_replay[-1]))},
+        "robustness": fake_robustness(),
         "events": events,
     }
+
+
+def fake_robustness():
+    """A finished set of long replays: 7 days, 3 weeks, 3 months and 1.5 years."""
+    def period(timeframe, span, days, hold, trend, meanrev, trades):
+        def row(sid, name, value, count):
+            return {"id": sid, "name": name, "return_pct": value, "trades": count, "win_rate": 50.0,
+                    "max_drawdown_pct": -3.0, "beat_hold": value > hold}
+        steps = 30
+        return {"timeframe": timeframe, "span": span, "days": days, "from": "2025-06-01T00:00:00Z",
+                "to": "2026-12-20T00:00:00Z", "bars": 567, "fund_return_pct": round((trend + meanrev) / 2, 2),
+                "fund_max_drawdown_pct": -4.0, "benchmark_return_pct": hold,
+                "strategies": [row("trend", "Trend Following", trend, trades), row("meanrev", "Mean Reversion", meanrev, trades)],
+                "curve": [{"equity": round(10_000 * (1 + (trend + meanrev) / 200 * i / steps), 2),
+                           "benchmark": round(10_000 * (1 + hold / 100 * i / steps), 2)} for i in range(steps + 1)]}
+    periods = [period("15m", "7 days", 6.0, 1.3, 2.5, -0.4, 8), period("1h", "3 weeks", 23.6, 0.8, -5.8, -6.3, 50),
+               period("4h", "3 months", 94.5, 4.2, -0.2, 2.4, 90), period("1d", "1.5 years", 567.0, -14.2, -9.0, 19.4, 115)]
+    return {"computed_at": "2026-12-20T12:00:00Z", "periods": periods, "errors": {}, "pending": False,
+            "strategies": [{"id": "trend", "name": "Trend Following", "beat": 2, "of": 4, "edge_points": 1.6},
+                           {"id": "meanrev", "name": "Mean Reversion", "beat": 1, "of": 4, "edge_points": 22.1}],
+            "verdict": "No strategy beat buy-and-hold in most periods tested (best: Trend Following, 2 of 4). "
+                       "A good short replay can be luck."}
 
 
 class FakeEngine:

@@ -271,6 +271,21 @@ def run_once(config: Config, engine: Engine) -> int:
     return 1 if state["status"]["state"] == "error" else 0
 
 
+def run_long_replay(config: Config, feed) -> int:
+    """``--long-replay``: the same strategies, fees and slippage on four candle sizes. No fund is touched."""
+    from .robustness import compute, format_table
+    from .strategies import STRATEGIES
+
+    mode = "DEMO prices" if config.demo else "LIVE prices"
+    print(f"Mini Hedge Fund {__version__}  long replay  ({mode}, paper money)")
+    print(f"  Markets: {', '.join(config.symbols)}   Starting money: ${config.capital:,.0f}")
+    print("  Downloading candles...", flush=True)
+    state = compute(feed, list(config.symbols), list(STRATEGIES), config.capital, config.fee, config.slippage)
+    print()
+    print(format_table(state, demo=config.demo))
+    return 0 if state["periods"] else 1
+
+
 def main(argv=None, prog: str = "mini-hedge-fund") -> int:
     for stream in (sys.stdout, sys.stderr):
         try:
@@ -278,6 +293,9 @@ def main(argv=None, prog: str = "mini-hedge-fund") -> int:
         except (AttributeError, ValueError):
             pass
     config = parse_args(argv, prog=prog)
+    if config.long_replay:  # reads prices only: no fund, no lock, no server
+        feed = DemoFeed(seed=config.seed) if config.demo else MarketFeed(twelve_data_key=config.twelve_data_key)
+        return run_long_replay(config, feed)
     lock = FundLock(config.data_dir)
     try:
         lock.acquire()  # one process per fund, or two would overwrite each other's trades
