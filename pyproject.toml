@@ -10,7 +10,7 @@ readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE"]
-authors = [{ name = "RoboMarket Investment" }]
+authors = [{ name = "Naim Katiman" }]
 dependencies = []
 keywords = ["paper trading", "backtest", "trading strategies", "crypto", "gold"]
 classifiers = [
@@ -24,7 +24,7 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/RoboMarket-Investment/mini-hedge-fund"
+Homepage = "https://github.com/naimkatiman/mini-hedge-fund"
 
 [project.scripts]
 mini-hedge-fund = "hedgefund.cli:main"

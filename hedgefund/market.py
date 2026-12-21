@@ -33,13 +33,24 @@ FALLBACK_MAX_LAG_SECONDS = 2 * TIMEFRAME  # a Coinbase page whose newest candle 
 DAY = 86_400
 
 KRAKEN_OHLC_URL = "https://api.kraken.com/0/public/OHLC?pair={pair}&interval=15"
+KRAKEN_HISTORY_URL = "https://api.kraken.com/0/public/OHLC?pair={pair}&interval={minutes}"
 KRAKEN_TICKER_URL = "https://api.kraken.com/0/public/Ticker?pair={pairs}"
 COINBASE_CANDLES_URL = "https://api.exchange.coinbase.com/products/{product}/candles?granularity=900"
+COINBASE_HISTORY_URL = "https://api.exchange.coinbase.com/products/{product}/candles?granularity={seconds}"
 SWISSQUOTE_URL = "https://forex-data-feed.swissquote.com/public-quotes/bboquotes/instrument/XAU/USD"
 TWELVE_DATA_URL = (
     "https://api.twelvedata.com/time_series?symbol=XAU/USD&interval=15min"
     "&outputsize=700&timezone=UTC&apikey={key}"
 )
+
+# Longer candles for the long replays: name -> (seconds per candle, plain-English span of ~720 of them).
+# Kraken returns its newest 720 candles at any interval; Coinbase (fallback) has no 4-hour candles.
+HISTORY_TIMEFRAMES = {
+    "1h": 3_600,
+    "4h": 14_400,
+    "1d": 86_400,
+}
+COINBASE_GRANULARITIES = {3_600, 86_400}
 
 
 @dataclass(frozen=True)
@@ -397,6 +408,29 @@ class MarketFeed:
         except Exception as exc:
             raise FeedError(f"Swissquote: {describe_error(exc)}") from exc
 
+    def history(self, symbol: str, seconds: int) -> list[Candle]:
+        """Closed candles of ``seconds`` each (1h, 4h or 1d), oldest first, for the long replays.
+
+        Gold always uses Kraken PAX Gold here (Twelve Data's free plan is too small for it).
+        Kraken first; Coinbase for 1h and 1d when Kraken fails. Raises FeedError.
+        """
+        now = self._clock()
+        spec = SYMBOLS[symbol]
+        try:
+            rows = parse_kraken_ohlc(self._fetch(KRAKEN_HISTORY_URL.format(pair=spec.kraken_pair,
+                                                                           minutes=seconds // 60)))
+            return [candle for candle in rows if candle.t + seconds + CLOSE_MARGIN_SECONDS <= now]
+        except Exception as exc:
+            kraken_error = describe_error(exc)
+        if spec.coinbase_product and seconds in COINBASE_GRANULARITIES:
+            try:
+                url = COINBASE_HISTORY_URL.format(product=spec.coinbase_product, seconds=seconds)
+                rows = parse_coinbase_candles(self._fetch(url))
+                return [candle for candle in rows if candle.t + seconds + CLOSE_MARGIN_SECONDS <= now]
+            except Exception as exc:
+                raise FeedError(f"Kraken: {kraken_error}; Coinbase: {describe_error(exc)}") from exc
+        raise FeedError(f"Kraken: {kraken_error}")
+
 
 # ----- demo feed -----
 
@@ -406,6 +440,8 @@ DEMO_EPOCH = 1_577_836_800  # 2020-01-01 00:00 UTC: every demo path starts here
 DEMO_HISTORY_BARS = 840  # enough for a full 7-day replay plus its warm-up candles
 DEMO_HALF_LIFE_DAYS = 90  # demo prices drift back toward their start level, so they stay realistic
 DEMO_DAY_CACHE = 16
+DEMO_LONG_BARS = 720  # like Kraken: the newest 720 candles at any interval
+DEMO_LONG_SAMPLES = 8  # price samples per long candle (its high and low are the extremes of these)
 MINUTES_PER_DAY = DAY // 60
 YEAR = 365 * DAY
 
@@ -476,6 +512,9 @@ class DemoFeed:
         self._seed = seed
         self._clock = clock
         self._markets: dict[str, _DemoMarket] = {}
+        # The long replays run on their own thread, so they get their own (identical) price paths:
+        # a path's caches are not safe to grow from two threads at once.
+        self._history_markets: dict[str, _DemoMarket] = {}
 
     def _market(self, symbol: str) -> _DemoMarket:
         if symbol not in self._markets:
@@ -507,3 +546,21 @@ class DemoFeed:
 
     def reference(self, symbol: str) -> Reference | None:
         return None
+
+    def history(self, symbol: str, seconds: int) -> list[Candle]:
+        """The last DEMO_LONG_BARS closed candles of ``seconds`` each, sampled from the same path."""
+        market = self._history_markets.setdefault(symbol, _DemoMarket(self._seed, symbol))
+        newest = (int(self._clock()) // seconds - 1) * seconds
+        step = seconds / DEMO_LONG_SAMPLES
+        candles = []
+        for back in range(DEMO_LONG_BARS - 1, -1, -1):
+            t = newest - back * seconds
+            if t < DEMO_EPOCH:
+                continue
+            if seconds % DAY == 0:  # daily bars come straight from the day starts (fast: no minute paths)
+                day = (t - DEMO_EPOCH) // DAY
+                path = [math.exp(market._day_start(day + i)) for i in range(seconds // DAY + 1)]
+            else:
+                path = [market.price_at(min(t + i * step, t + seconds - 60)) for i in range(DEMO_LONG_SAMPLES + 1)]
+            candles.append(Candle(t, path[0], max(path), min(path), path[-1], 0.0))
+        return candles

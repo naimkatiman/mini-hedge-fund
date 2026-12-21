@@ -23,7 +23,7 @@ outage is shown as an outage (never faked), demo/synthetic data is always labell
   A hang must never stall the loop.
 - Runs on Windows, macOS, Linux. Paths via pathlib. No ANSI colors when stdout is not a TTY or
   `NO_COLOR` is set.
-- MIT license, copyright "RoboMarket Investment".
+- MIT license, copyright "Naim Katiman".
 
 ## Layout
 
@@ -35,6 +35,9 @@ hedgefund/market.py          # data sources (Kraken, Coinbase fallback, Swissquo
 hedgefund/strategies.py      # Strategy base, TrendFollowing, MeanReversion, registry
 hedgefund/portfolio.py       # Portfolio accounting, sleeves, fees, metrics
 hedgefund/backtest.py        # replay strategies over candles -> result dict
+hedgefund/robustness.py      # long replays on 1h, 4h and 1d candles, and their honest summary
+hedgefund/export.py          # --export DIR: the dashboard as static files (public track record)
+hedgefund/notify.py          # optional trade alerts: Telegram bot or chat webhook, off the poll thread
 hedgefund/store.py           # SQLite persistence
 hedgefund/engine.py          # Engine: loop thread, snapshot, pub/sub, reset
 hedgefund/server.py          # ThreadingHTTPServer: dashboard + JSON + SSE
@@ -237,9 +240,34 @@ State JSON (all times ISO 8601 UTC with `Z`, money as floats, nulls allowed wher
                "strategies": [{"id": "trend", "return_pct": 2.5, "trades": 8, "win_rate": 50.0, "max_drawdown_pct": -1.9}],
                "equity_curve": [{"t": "...", "equity": 10000.0, "benchmark": 10000.0}],
                "verdict": "Over the last 7 days the fund returned +1.80% vs buy-and-hold -0.60%."},  // null until computed
+  "robustness": {                                 // the long replays ("Does it hold up?")
+    "computed_at": "...",                          // null (and pending: true) until the long replays finish
+    "pending": false,
+    "periods": [{"timeframe": "1d", "span": "1.5 years", "days": 567.0, "from": "...", "to": "...", "bars": 567,
+                 "fund_return_pct": 4.2, "fund_max_drawdown_pct": -9.8, "benchmark_return_pct": -14.2,
+                 "strategies": [{"id": "trend", "name": "Trend Following", "return_pct": -9.0, "trades": 56,
+                                 "win_rate": 41.0, "max_drawdown_pct": -18.0, "beat_hold": true}],
+                 "curve": [{"equity": 10000.0, "benchmark": 10000.0}],   // <= 60 points
+                 "missing": {"GOLD": "Kraken: can't connect"}}],      // only when a market had no candles
+                 // first the 7-day 15m replay (from "backtest"), then 1h, 4h and 1d
+    "errors": {"4h": "BTC: Kraken: can't connect"},  // timeframes that could not be replayed at all
+    "strategies": [{"id": "trend", "name": "Trend Following", "beat": 2, "of": 4, "edge_points": 1.6}],
+    "verdict": "Trend Following beat buy-and-hold in 3 of 4 periods, up to 1.5 years."
+  },
   "events": [{"time": "...", "level": "info", "message": "Trend Following bought 0.021 BTC: EMA 20 crossed above EMA 50"}]
 }
 ```
+
+## Long replays (robustness.py)
+
+A 7-day replay is a tiny sample, so the same strategies also run on Kraken 1-hour, 4-hour and daily
+candles (the newest 720 at each interval, Kraken's limit; Coinbase is the fallback for 1h and 1d,
+it has no 4h). After the usual 3x warm-up that is about 3 weeks, 3 months and 1.5 years. Same
+`run_backtest`, fees and slippage; strategy parameters stay in candles (EMA 20/50 on daily candles is
+the classic daily crossover). Gold uses Kraken PAX Gold here even with a Twelve Data key. The engine
+runs them on their own thread at start and every 6 hours (10 minutes after a failure), never on
+the poll thread and never on the paper fund. `--long-replay` prints the same table and exits.
+A strategy "beats" buy-and-hold in a period when its sleeve's return is higher than buy-and-hold's.
 
 ## Dashboard (static/index.html): make it lovable
 

@@ -18,7 +18,7 @@ from hedgefund.store import Store, StoreError
 from hedgefund.strategies import TrendFollowing
 
 STATE_KEYS = {"version", "mode", "status", "account", "strategies", "markets", "positions",
-              "trades", "equity_curve", "backtest", "events"}
+              "trades", "equity_curve", "backtest", "robustness", "events"}
 STATUS_KEYS = {"state", "message", "last_update", "last_good_update", "next_update", "poll_seconds",
                "consecutive_failures"}
 ACCOUNT_KEYS = {"starting_capital", "equity", "cash", "exposure_pct", "pnl", "return_pct", "fees_paid",
@@ -367,3 +367,23 @@ class DemoEngineTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LongReplayEngineTest(unittest.TestCase):
+    def test_long_replays_fill_the_state_and_never_touch_the_fund(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            engine = make_demo_engine(tmp, now=1_797_000_030.0)
+            before = engine.snapshot()
+            self.assertTrue(before["robustness"]["pending"])
+            self.assertEqual([p["timeframe"] for p in before["robustness"]["periods"]], ["15m"])
+            updates = engine.subscribe()
+            self.assertTrue(engine.refresh_long_replays())
+            after = updates.get(timeout=1)
+            self.assertEqual([p["timeframe"] for p in after["robustness"]["periods"]], ["15m", "1h", "4h", "1d"])
+            self.assertFalse(after["robustness"]["pending"])
+            self.assertTrue(after["robustness"]["verdict"])
+            self.assertEqual(after["account"], before["account"])
+            self.assertEqual(after["trades"], before["trades"])
+            engine.reset()
+            self.assertTrue(engine.snapshot()["robustness"]["pending"])  # recomputed for the new fund
+            engine.store.close() if hasattr(engine.store, "close") else None

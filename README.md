@@ -18,7 +18,7 @@ Nothing else.
 
 1. Get the code: click **Code > Download ZIP** on GitHub and unzip it, or
    ```
-   git clone https://github.com/RoboMarket-Investment/mini-hedge-fund
+   git clone https://github.com/naimkatiman/mini-hedge-fund
    cd mini-hedge-fund
    ```
 2. Open a terminal **inside that folder** (the one that contains `fund.py`):
@@ -69,6 +69,84 @@ The terminal also prints one line per price check:
 ```
 12:01:00  equity $10,231.40 (+2.31%)  BTC 47,215  ETH 1,562  SOL 57.9  GOLD 3,658  | 1 trade: trend BUY 0.021 BTC @ 47,215
 ```
+
+## Does it hold up? (long replays)
+
+Seven days can be luck. So the dashboard also replays both strategies on longer candles: about
+**3 weeks of hourly candles, 3 months of 4-hour candles and 1.5 years of daily candles**, with the
+same code, fees and slippage. The **Does it hold up?** table shows each strategy against
+buy-and-hold in every period, and says plainly when neither beats it. A strategy that wins on one
+candle size and loses on the rest is probably luck.
+
+You can also get the table straight in the terminal, without starting a fund:
+
+```
+python fund.py --long-replay
+```
+
+```
+Candles  Period     Buy & hold  Trend Following          Mean Reversion
+-------  ---------  ----------  -----------------------  -------------------------
+15m      7 days     +1.31%      -3.24% lost (45 trades)  -5.97% lost (101 trades)
+1h       3 weeks    +0.83%      -5.77% lost (52 trades)  -6.26% lost (84 trades)
+4h       3 months   +4.22%      -0.18% lost (51 trades)  +2.36% lost (96 trades)
+1d       1.5 years  -14.25%     -8.95% beat (57 trades)  +19.35% beat (115 trades)
+```
+
+(That example is `--long-replay --demo`, on made-up prices. Run it without `--demo` for today's
+real answer.) The long replays use Kraken's newest 720 candles at each size, with Coinbase as the
+backup for hourly and daily candles. They are refreshed every 6 hours and never touch your paper
+fund.
+
+## Trade alerts on your phone (optional)
+
+Get a message every time the paper fund trades, with the reason and where the fund stands
+against buy-and-hold:
+
+```
+Trend Following bought 0.021 BTC at $47,215.00.
+Why: EMA 20 crossed above EMA 50.
+Paper fund: $10,231.40 (+2.31%), +1.20 points against buy-and-hold.
+```
+
+**Telegram** (free): message [@BotFather](https://t.me/BotFather), send `/newbot` and copy the
+token it gives you. Send your new bot any message, then open
+`https://api.telegram.org/bot<token>/getUpdates` in a browser and copy the `"chat":{"id":...}`
+number. Then, before starting the fund:
+
+| Your computer | Commands |
+|---------------|----------|
+| Windows (cmd) | `set MHF_TELEGRAM_TOKEN=<token>` and `set MHF_TELEGRAM_CHAT_ID=<id>` |
+| macOS / Linux | `export MHF_TELEGRAM_TOKEN=<token> MHF_TELEGRAM_CHAT_ID=<id>` |
+
+**Discord, Slack and others**: set `MHF_WEBHOOK_URL` to the channel's incoming webhook address.
+
+Run `python fund.py --notify-test` to check that a test message arrives. You also get one message
+if prices stop for five checks in a row, and one when they come back. Your token is never printed
+or saved, and a chat service that is down never delays the fund.
+
+## Publish a public track record (optional)
+
+Anyone can claim a strategy works. A paper fund that has traded in public, every hour, for months,
+with every trade listed, is harder to argue with. `--export` makes one:
+
+```
+python fund.py --export site
+```
+
+That does one price check and writes the dashboard into the `site` folder as plain files
+(`index.html`, `state.json`, `trades.csv`, a `badge.svg` for your README and `summary.json`).
+Any static host can serve it, and nothing on the published page can change the fund.
+
+To have GitHub run it for you every 30 minutes, for free, on your fork:
+
+1. **Settings > Pages > Source**: choose **GitHub Actions**.
+2. **Settings > Secrets and variables > Actions > Variables**: add `TRACK_RECORD` with the value `on`.
+3. **Actions > Public track record > Run workflow** to start it now.
+
+The fund is saved on a branch called `track-record-data` (replaced on every run, so it stays
+small). The page says plainly that it is a published paper fund. For trade alerts from it, add
+`MHF_TELEGRAM_TOKEN` and `MHF_TELEGRAM_CHAT_ID` (or `MHF_WEBHOOK_URL`) as repository **secrets**.
 
 ## How the two strategies work
 
@@ -123,11 +201,15 @@ is shown as stale and is never traded on.
 | `--demo` | off | Made-up prices, no internet, labelled DEMO everywhere. |
 | `--no-browser` | off | Do not open the browser automatically. |
 | `--data-dir` | `./data` (`./data/demo` with `--demo`) | Folder where the fund is saved. |
+| `--export DIR` | off | Do one price check, then write the dashboard to `DIR` as static files (see "Publish a public track record"). |
+| `--notify-test` | off | Send one test trade alert to the Telegram chat or webhook you set up, then exit. |
+| `--long-replay` | off | Replay both strategies on 15-minute, hourly, 4-hour and daily candles, print the table and exit. Touches no fund. |
 | `--once` | off | Do one price check, print a summary, and exit (handy for scheduled jobs: run it at least hourly so no candle is skipped). |
 | `--version` | | Print the version and exit. |
 
 Environment variables do the same: `MHF_PORT`, `MHF_INTERVAL`, `MHF_SYMBOLS`, `MHF_DATA_DIR`, plus
-`TWELVE_DATA_API_KEY` for real XAU/USD gold candles.
+`TWELVE_DATA_API_KEY` for real XAU/USD gold candles and `MHF_TELEGRAM_TOKEN`, `MHF_TELEGRAM_CHAT_ID`
+and `MHF_WEBHOOK_URL` for trade alerts.
 
 ## Restarts and resets
 
@@ -217,8 +299,10 @@ internet needed).
 
 ## Honest limitations
 
-- **Seven days is a tiny sample.** A good or bad replay can be luck. Watch the live fund for weeks
-  before drawing conclusions.
+- **Seven days is a tiny sample.** A good or bad replay can be luck. The long replays help, but
+  even 1.5 years is one market regime. Watch the live fund for weeks before drawing conclusions.
+- **The long replays are still replays.** The strategies' settings were not tuned on them, but
+  every replay looks back at prices that are already known. Only the live fund is a true test.
 - **Simulated fills.** Trades fill at the last price plus fixed slippage (0.05%) and Kraken's taker
   fee (0.26%). Real orders can fill worse, especially in fast markets.
 - **15-minute candles only.** It does not react to moves inside a candle.
@@ -236,4 +320,4 @@ you put in.
 
 ## License
 
-[MIT](LICENSE). Copyright (c) 2026 RoboMarket Investment.
+[MIT](LICENSE). Copyright (c) 2026 Naim Katiman.

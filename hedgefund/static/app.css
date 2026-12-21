@@ -873,3 +873,19 @@ dialog::backdrop { background: rgba(5, 7, 8, 0.55); backdrop-filter: blur(3px); 
 @media (forced-colors: active) {
   .tip .row .sw, .sw, .tl-m, .tl-span, .o-tag b i { forced-color-adjust: none; }
 }
+
+/* does it hold up? the long replays as a small table */
+.hu { padding: 22px 24px 18px; }
+.hu-lede { margin: 0 0 14px; font-size: 15px; line-height: 1.45; color: var(--text); max-width: 62ch; }
+.hu-grid { display: grid; gap: 0; overflow-x: auto; }
+.hu-row { display: grid; grid-template-columns: minmax(150px, 1.4fr) repeat(calc(var(--hu-cols, 2) + 1), minmax(96px, 1fr)); align-items: center;
+  gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); min-width: 460px; }
+.hu-row.hu-hd { border-top: 0; padding: 0 0 8px; font-size: var(--fs-s); font-weight: 600; color: var(--text-2); }
+.hu-row.hu-wait { grid-template-columns: 1fr; }
+.hu-p { display: grid; gap: 2px; }
+.hu-p b { font-size: 15px; font-weight: 650; }
+.hu-p small, .hu-c small { font-size: 12px; }
+.hu-c { display: grid; gap: 2px; font-variant-numeric: tabular-nums; }
+.hu-c b { font-size: 15px; font-weight: 650; }
+.hu-sp { width: 100%; max-width: 140px; height: 22px; margin-top: 4px; }
+.hu-foot { margin: 12px 0 0; font-size: var(--fs-s); line-height: 1.45; }

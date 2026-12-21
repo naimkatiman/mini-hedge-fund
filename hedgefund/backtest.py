@@ -51,7 +51,8 @@ def verdict(fund_return: float, benchmark_return: float, seconds: float) -> str:
 
 
 def run_backtest(candles_by_symbol: dict[str, list[Candle]], strategies: list[Strategy], capital: float,
-                 fee: float = TAKER_FEE, slippage: float = SLIPPAGE, bars: int = BACKTEST_BARS) -> dict | None:
+                 fee: float = TAKER_FEE, slippage: float = SLIPPAGE, bars: int = BACKTEST_BARS,
+                 timeframe: int = TIMEFRAME, label: str = "15m") -> dict | None:
     """Replay the last ``bars`` candle times. Earlier candles serve as warm-up history.
 
     The first replayed bar gets at least 3x the longest strategy warm-up of history (153 candles
@@ -84,9 +85,9 @@ def run_backtest(candles_by_symbol: dict[str, list[Candle]], strategies: list[St
                 continue  # this market has no candle at this time
             history = candles[max(0, end - LOOKBACK):end]
             portfolio.mark({symbol: history[-1].c})
-            trade_closed_candle(portfolio, strategies, symbol, history, history[-1].c, t + TIMEFRAME)
+            trade_closed_candle(portfolio, strategies, symbol, history, history[-1].c, t + timeframe)
         benchmark.ensure_entries(portfolio.prices)
-        curve.append((t + TIMEFRAME, portfolio.equity(), benchmark.value(portfolio.prices)))
+        curve.append((t + timeframe, portfolio.equity(), benchmark.value(portfolio.prices)))
         for strategy in strategies:
             sleeve_curves[strategy.id].append(portfolio.equity(strategy.id))
 
@@ -102,12 +103,12 @@ def run_backtest(candles_by_symbol: dict[str, list[Candle]], strategies: list[St
             "win_rate": summary["win_rate"],
             "max_drawdown_pct": round(max_drawdown_pct(sleeve_curves[strategy.id]), 2),
         })
-    start, end = times[0], times[-1] + TIMEFRAME
+    start, end = times[0], times[-1] + timeframe
     return {
         "from": iso(start),
         "to": iso(end),
         "bars": len(times),
-        "timeframe": "15m",
+        "timeframe": label,
         "account": {
             "return_pct": round(fund_return, 2),
             "max_drawdown_pct": round(max_drawdown_pct([point[1] for point in curve]), 2),
