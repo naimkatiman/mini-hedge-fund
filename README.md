@@ -1,15 +1,36 @@
 # Mini Hedge Fund
 
+[![CI](https://github.com/naimkatiman/mini-hedge-fund/actions/workflows/ci.yml/badge.svg)](https://github.com/naimkatiman/mini-hedge-fund/actions/workflows/ci.yml)
+![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776ab)
+![No API keys](https://img.shields.io/badge/API%20keys-none-2ea44f)
+![Dependencies](https://img.shields.io/badge/dependencies-0-2ea44f)
+[![MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
 **Would a simple trading strategy actually make money on today's market, and would it beat just
 buying and holding?** Mini Hedge Fund answers that with real, live prices and fake money: one
 command, no account, no API key, nothing to install.
 
-![Mini Hedge Fund dashboard](docs/screenshot.png)
+```
+python fund.py
+```
 
-- **Paper money only.** Nothing is ever bought or sold for real.
-- **Live prices** for Bitcoin, Ether, Solana and gold, from free public feeds.
-- **Fees and slippage are always charged**, so results are not flattered.
-- **Your fund is saved.** Close it tonight, open it tomorrow, and it carries on.
+![Two simple robots against buy-and-hold over 6 days, 3 weeks, 3 months and 1.5 years](docs/long-replay.svg)
+
+<sub>The long replay on real Kraken prices, 21 Dec 2026: `python fund.py --long-replay`. Over
+1.5 years the trend follower made +1.2% while buying and holding lost 38.2%. Over the last 6 days
+it lost. That is the point: one short test tells you almost nothing.</sub>
+
+- **An honest answer in 10 seconds.** A 7-day replay straight away, then the same rules on hourly,
+  4-hour and daily candles, up to 1.5 years, each against buy-and-hold.
+- **Then a live forward test.** A $10,000 paper fund keeps trading on prices it has never seen,
+  and survives restarts. That is the real test of any backtest.
+- **Fees and slippage are always charged**, and a feed outage is shown as an outage, never
+  papered over with made-up prices.
+- **Paper money only.** It never connects to a broker or exchange account.
+- **Optional extras:** trade alerts on Telegram, Discord or Slack, a picture of the result to
+  share, and a public track record on GitHub Pages that updates itself.
+
+![Mini Hedge Fund dashboard](docs/screenshot.png)
 
 ## Quick start (30 seconds)
 
