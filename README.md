@@ -290,4 +290,4 @@ you put in.
 
 ## License
 
-[MIT](LICENSE). Copyright (c) 2026 RoboMarket Investment.
+[MIT](LICENSE). Copyright (c) 2026 Naim Katiman.

@@ -23,7 +23,7 @@ outage is shown as an outage (never faked), demo/synthetic data is always labell
   A hang must never stall the loop.
 - Runs on Windows, macOS, Linux. Paths via pathlib. No ANSI colors when stdout is not a TTY or
   `NO_COLOR` is set.
-- MIT license, copyright "RoboMarket Investment".
+- MIT license, copyright "Naim Katiman".
 
 ## Layout
 
