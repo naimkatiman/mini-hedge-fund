@@ -343,6 +343,17 @@ nothing it shows is a recommendation to buy or sell anything. Past results, repl
 not guarantee future results. Trading real money carries risk, including the loss of everything
 you put in.
 
+## More free trading tools
+
+From the same author: each one starts with one command, with no API key or account.
+
+- [Mini Bloomberg](https://github.com/naimkatiman/mini-bloomberg): a 3D market terminal you run in one command, no keys
+- [TradeClaw](https://github.com/naimkatiman/tradeclaw): audit a Telegram signal channel before you pay for it
+- [TradingRail](https://github.com/naimkatiman/tradingrail): check a signal feed after spread, slippage and delay; CLI, CI gate and MCP server
+- [Holy Grail](https://github.com/naimkatiman/holygrail): replay published signals in your browser at the price you could act on
+
+All five on one page: [naimkatiman.github.io/trading](https://naimkatiman.github.io/trading/)
+
 ## License
 
 [MIT](LICENSE). Copyright (c) 2026 Naim Katiman.
