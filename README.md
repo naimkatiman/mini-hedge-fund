@@ -93,6 +93,9 @@ Candles  Period     Buy & hold  Trend Following          Mean Reversion
 1d       1.5 years  -14.25%     -8.95% beat (57 trades)  +19.35% beat (115 trades)
 ```
 
+Add `--card result.svg` to also save the result as a 1200 x 630 picture, sized for link previews
+and posts. On the dashboard, **Save as picture** under the table does the same as a PNG.
+
 (That example is `--long-replay --demo`, on made-up prices. Run it without `--demo` for today's
 real answer.) The long replays use Kraken's newest 720 candles at each size, with Coinbase as the
 backup for hourly and daily candles. They are refreshed every 6 hours and never touch your paper
@@ -135,7 +138,7 @@ python fund.py --export site
 ```
 
 That does one price check and writes the dashboard into the `site` folder as plain files
-(`index.html`, `state.json`, `trades.csv`, a `badge.svg` for your README and `summary.json`).
+(`index.html`, `state.json`, `trades.csv`, a `badge.svg` for your README, `share-card.svg` and `summary.json`).
 Any static host can serve it, and nothing on the published page can change the fund.
 
 To have GitHub run it for you every 30 minutes, for free, on your fork:
@@ -203,6 +206,7 @@ is shown as stale and is never traded on.
 | `--data-dir` | `./data` (`./data/demo` with `--demo`) | Folder where the fund is saved. |
 | `--export DIR` | off | Do one price check, then write the dashboard to `DIR` as static files (see "Publish a public track record"). |
 | `--notify-test` | off | Send one test trade alert to the Telegram chat or webhook you set up, then exit. |
+| `--card FILE` | off | With `--long-replay`: also save the result as a picture (SVG). |
 | `--long-replay` | off | Replay both strategies on 15-minute, hourly, 4-hour and daily candles, print the table and exit. Touches no fund. |
 | `--once` | off | Do one price check, print a summary, and exit (handy for scheduled jobs: run it at least hourly so no candle is skipped). |
 | `--version` | | Print the version and exit. |

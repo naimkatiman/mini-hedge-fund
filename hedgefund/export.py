@@ -3,7 +3,7 @@
 The folder can be served by any static host (GitHub Pages, for example): ``index.html`` reads
 ``state.json`` beside it instead of the live API, and shows that it is a published record.
 Also written: ``trades.csv`` (every trade), ``badge.svg`` (the headline for a README) and
-``summary.json`` (the headline numbers). Nothing in the folder can change the fund.
+``summary.json`` (the headline numbers) and ``share-card.svg`` (the long replays as a picture). Nothing in the folder can change the fund.
 """
 
 from __future__ import annotations
@@ -15,6 +15,7 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 from .server import STATIC_DIR, to_json, trades_to_csv
+from .sharecard import share_card_svg
 
 BADGE_LABEL = "robots vs buy-and-hold"
 
@@ -82,6 +83,7 @@ def export_site(state: dict, trades: list[dict], out_dir: Path, now: float | Non
         "trades.csv": trades_to_csv(trades),
         "summary.json": json.dumps(summary, indent=2).encode("utf-8"),
         "badge.svg": badge_svg(summary).encode("utf-8"),
+        "share-card.svg": share_card_svg(state).encode("utf-8"),
     }
     for name, body in written.items():
         (out_dir / name).write_bytes(body)

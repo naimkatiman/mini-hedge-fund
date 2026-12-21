@@ -1313,6 +1313,33 @@ function renderHoldsUp() {
   foot.push("Same code, fees and slippage as the paper fund. Long or flat only." + (longest ? " A strategy that only wins on one candle size is probably luck." : ""));
   if (rb.computed_at) { const a = ago(rb.computed_at); foot.push("Updated " + (a === "now" ? "just now" : a + " ago") + "."); }
   setHtml($("hu-foot"), esc(foot.join(" ")));
+  $("hu-share").hidden = rb.pending || !periods.length;
+}
+/** The long replays as a 1200x630 PNG: the server's SVG card, drawn onto a canvas in the browser. */
+async function savePicture() {
+  const btn = $("hu-png");
+  btn.disabled = true;
+  try {
+    const res = await fetch(STATIC ? "share-card.svg" : "/api/share-card.svg", { cache: "no-store" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const url = URL.createObjectURL(new Blob([await res.text()], { type: "image/svg+xml" }));
+    const img = new Image();
+    await new Promise((ok, fail) => { img.onload = ok; img.onerror = fail; img.src = url; });
+    const canvas = document.createElement("canvas");
+    canvas.width = 2400; canvas.height = 1260;  // twice the card's size, sharp on phones
+    canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+    URL.revokeObjectURL(url);
+    const png = await new Promise((ok) => canvas.toBlob(ok, "image/png"));
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(png);
+    a.download = "mini-hedge-fund-long-replay.png";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  } catch (err) {
+    toast("Couldn't make the picture. The SVG link next to it still works.");
+  } finally {
+    btn.disabled = false;
+  }
 }
 /** Trade bars: point at one to read it; the card's race button shows that robot alone in the hero. */
 function bindStrategies() {
@@ -2011,7 +2038,9 @@ bindHero();
 bindStrategies();
 bindMarkets();
 bindActivity();
+$("hu-png").addEventListener("click", savePicture);
 if (STATIC) {
+  $("hu-svg").setAttribute("href", "share-card.svg");
   // nothing on a published record can be changed: no reset, and the CSV is a file beside the page
   $("reset-btn").hidden = true;
   document.querySelectorAll('a[href="/api/export.csv"]').forEach((a) => a.setAttribute("href", "trades.csv"));

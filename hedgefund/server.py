@@ -130,6 +130,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self._stream()
         elif path == "/api/export.csv":
             self._send_csv()
+        elif path == "/api/share-card.svg":
+            self._send_card()
         elif path == "/healthz":
             self._send_json({"ok": True})
         elif path == "/favicon.ico":
@@ -226,6 +228,12 @@ class DashboardHandler(BaseHTTPRequestHandler):
             "Cache-Control": "no-store",
             "X-Content-Type-Options": "nosniff",
         })
+
+    def _send_card(self):
+        from .sharecard import share_card_svg  # imported lazily, like the CSV path's csv work
+        self._send_bytes(HTTPStatus.OK, share_card_svg(self.server.engine.snapshot()).encode("utf-8"),
+                         "image/svg+xml", {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
+                                           "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'"})
 
     def _drain_body(self):
         """Read and discard any request body so keep-alive connections stay in sync."""

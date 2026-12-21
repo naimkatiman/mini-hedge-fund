@@ -20,7 +20,7 @@ class ExportTest(unittest.TestCase):
             engine.refresh_long_replays()
             files = export_site(engine.snapshot(), engine.all_trades(), Path(out), now=NOW)
             names = {f.name for f in files}
-            self.assertEqual(names, {"index.html", "state.json", "trades.csv", "summary.json", "badge.svg"})
+            self.assertEqual(names, {"index.html", "state.json", "trades.csv", "summary.json", "badge.svg", "share-card.svg"})
             page = (Path(out) / "index.html").read_text(encoding="utf-8")
             self.assertIn('<html lang="en" data-static="1">', page)
             for asset in ("static/app.js", "static/app.css", "static/scene.js", "static/vendor/three.module.min.js"):
