@@ -58,4 +58,9 @@ jobs:
       - name: One live price check
         run: python fund.py --once --no-browser --data-dir ./tmpdata-live
       - name: Long replay on real candles
-        run: python fund.py --long-replay
+        run: python fund.py --long-replay --card long-replay.svg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: long-replay-card
+          path: long-replay.svg
+          if-no-files-found: ignore

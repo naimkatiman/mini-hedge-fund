@@ -329,6 +329,13 @@ def run_long_replay(config: Config, feed) -> int:
     state = compute(feed, list(config.symbols), list(STRATEGIES), config.capital, config.fee, config.slippage)
     print()
     print(format_table(state, demo=config.demo))
+    if config.card_path and state["periods"]:
+        from .sharecard import share_card_svg
+        card = {"mode": "demo" if config.demo else "live", "robustness": state,
+                "strategies": [{"id": s.id, "name": s.name} for s in STRATEGIES]}
+        config.card_path.parent.mkdir(parents=True, exist_ok=True)
+        config.card_path.write_text(share_card_svg(card), encoding="utf-8")
+        print(f"Saved the picture to {config.card_path}")
     return 0 if state["periods"] else 1
 
 

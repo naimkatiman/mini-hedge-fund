@@ -362,6 +362,13 @@ class PageAndJsonTests(ServerTestCase):
         self.assertEqual(len(lines), 1 + len(self.engine.state["trades"]))
         self.assertTrue(lines[1].startswith("1,"))
 
+    def test_share_card_is_an_svg_of_the_long_replays(self):
+        status, headers, body = self.request("GET", "/api/share-card.svg")
+        self.assertEqual(status, 200)
+        self.assertEqual(headers["Content-Type"], "image/svg+xml")
+        self.assertIn(b"1.5 years", body)
+        self.assertTrue(body.startswith(b"<svg"))
+
     def test_csv_export_with_no_trades_is_header_only(self):
         self.engine.state["trades"] = []
         _, _, body = self.request("GET", "/api/export.csv")
