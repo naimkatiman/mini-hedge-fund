@@ -416,6 +416,11 @@ class Engine:
         backoff = self.config.interval * 2 ** (self._failures - 1)
         return max(self.config.interval, min(backoff, MAX_BACKOFF_SECONDS))
 
+    def note(self, level: str, message: str) -> None:
+        """Add a line to the activity feed from another thread (trade alerts use it to report failures)."""
+        with self._lock:
+            self._log(self._clock(), level, message)
+
     def _log(self, now: float, level: str, message: str) -> None:
         event = (now, level, message)
         self._events.append(event)

@@ -98,6 +98,33 @@ real answer.) The long replays use Kraken's newest 720 candles at each size, wit
 backup for hourly and daily candles. They are refreshed every 6 hours and never touch your paper
 fund.
 
+## Trade alerts on your phone (optional)
+
+Get a message every time the paper fund trades, with the reason and where the fund stands
+against buy-and-hold:
+
+```
+Trend Following bought 0.021 BTC at $47,215.00.
+Why: EMA 20 crossed above EMA 50.
+Paper fund: $10,231.40 (+2.31%), +1.20 points against buy-and-hold.
+```
+
+**Telegram** (free): message [@BotFather](https://t.me/BotFather), send `/newbot` and copy the
+token it gives you. Send your new bot any message, then open
+`https://api.telegram.org/bot<token>/getUpdates` in a browser and copy the `"chat":{"id":...}`
+number. Then, before starting the fund:
+
+| Your computer | Commands |
+|---------------|----------|
+| Windows (cmd) | `set MHF_TELEGRAM_TOKEN=<token>` and `set MHF_TELEGRAM_CHAT_ID=<id>` |
+| macOS / Linux | `export MHF_TELEGRAM_TOKEN=<token> MHF_TELEGRAM_CHAT_ID=<id>` |
+
+**Discord, Slack and others**: set `MHF_WEBHOOK_URL` to the channel's incoming webhook address.
+
+Run `python fund.py --notify-test` to check that a test message arrives. You also get one message
+if prices stop for five checks in a row, and one when they come back. Your token is never printed
+or saved, and a chat service that is down never delays the fund.
+
 ## Publish a public track record (optional)
 
 Anyone can claim a strategy works. A paper fund that has traded in public, every hour, for months,
@@ -118,7 +145,8 @@ To have GitHub run it for you every 30 minutes, for free, on your fork:
 3. **Actions > Public track record > Run workflow** to start it now.
 
 The fund is saved on a branch called `track-record-data` (replaced on every run, so it stays
-small). The page says plainly that it is a published paper fund.
+small). The page says plainly that it is a published paper fund. For trade alerts from it, add
+`MHF_TELEGRAM_TOKEN` and `MHF_TELEGRAM_CHAT_ID` (or `MHF_WEBHOOK_URL`) as repository **secrets**.
 
 ## How the two strategies work
 
@@ -174,12 +202,14 @@ is shown as stale and is never traded on.
 | `--no-browser` | off | Do not open the browser automatically. |
 | `--data-dir` | `./data` (`./data/demo` with `--demo`) | Folder where the fund is saved. |
 | `--export DIR` | off | Do one price check, then write the dashboard to `DIR` as static files (see "Publish a public track record"). |
+| `--notify-test` | off | Send one test trade alert to the Telegram chat or webhook you set up, then exit. |
 | `--long-replay` | off | Replay both strategies on 15-minute, hourly, 4-hour and daily candles, print the table and exit. Touches no fund. |
 | `--once` | off | Do one price check, print a summary, and exit (handy for scheduled jobs: run it at least hourly so no candle is skipped). |
 | `--version` | | Print the version and exit. |
 
 Environment variables do the same: `MHF_PORT`, `MHF_INTERVAL`, `MHF_SYMBOLS`, `MHF_DATA_DIR`, plus
-`TWELVE_DATA_API_KEY` for real XAU/USD gold candles.
+`TWELVE_DATA_API_KEY` for real XAU/USD gold candles and `MHF_TELEGRAM_TOKEN`, `MHF_TELEGRAM_CHAT_ID`
+and `MHF_WEBHOOK_URL` for trade alerts.
 
 ## Restarts and resets
 

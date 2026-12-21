@@ -49,6 +49,10 @@ jobs:
 
       - name: One price check, then export the dashboard
         # a feed outage exits 1; the record is still published, showing the outage
+        env:  # optional trade alerts; empty when the secrets are not set
+          MHF_TELEGRAM_TOKEN: ${{ secrets.MHF_TELEGRAM_TOKEN }}
+          MHF_TELEGRAM_CHAT_ID: ${{ secrets.MHF_TELEGRAM_CHAT_ID }}
+          MHF_WEBHOOK_URL: ${{ secrets.MHF_WEBHOOK_URL }}
         run: python fund.py --export site --data-dir track --no-browser || echo "::warning::Price check reported an error"
 
       - name: Save the fund
