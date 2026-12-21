@@ -37,6 +37,7 @@ class Config:
     data_dir: Path = field(default_factory=lambda: Path("data"))
     once: bool = False
     long_replay: bool = False
+    notify_test: bool = False
     export_dir: Path | None = None
     twelve_data_key: str | None = None
     fee: float = TAKER_FEE
@@ -84,6 +85,8 @@ def build_parser(prog: str | None = None) -> argparse.ArgumentParser:
     parser.add_argument("--once", action="store_true", help="one poll, print a summary and exit")
     parser.add_argument("--export", default=None, metavar="DIR",
                         help="one poll, then write the dashboard as static files to DIR (a public track record)")
+    parser.add_argument("--notify-test", action="store_true",
+                        help="send one test trade alert (Telegram or webhook, set by environment variables) and exit")
     parser.add_argument("--long-replay", action="store_true",
                         help="replay the strategies on 15m, 1h, 4h and daily candles, print a table and exit")
     return parser
@@ -135,6 +138,7 @@ def parse_args(argv: list[str] | None = None, env: dict[str, str] | None = None,
         data_dir=Path(data_dir).expanduser(),
         once=args.once,
         long_replay=args.long_replay,
+        notify_test=args.notify_test,
         export_dir=Path(args.export).expanduser() if args.export else None,
         twelve_data_key=env.get("TWELVE_DATA_API_KEY", "").strip() or None,
     )

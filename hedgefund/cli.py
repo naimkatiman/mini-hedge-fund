@@ -18,6 +18,7 @@ from . import __version__
 from .config import Config, parse_args
 from .engine import Engine
 from .market import DemoFeed, MarketFeed
+from .notify import Notifier, from_env
 from .store import FundLock, FundLockedError, Store, StoreError
 
 PORT_ATTEMPTS = 11  # the requested port plus the next 10
@@ -123,13 +124,22 @@ def summary(state: dict, color: bool) -> str:
     return "\n".join(lines)
 
 
-def banner(config: Config, engine: Engine, url=None) -> str:
+def make_notifier(engine: Engine) -> Notifier:
+    def failed(message: str) -> None:
+        engine.note("warning", message)
+        print(message, file=sys.stderr)
+    return from_env(os.environ, on_error=failed)
+
+
+def banner(config: Config, engine: Engine, url=None, alerts: Notifier | None = None) -> str:
     mode = "DEMO (synthetic prices, no network)" if config.demo else "LIVE prices, paper money"
     lines = [f"Mini Hedge Fund {__version__}  (PAPER MONEY)",
              f"  Mode:      {mode}",
              f"  Markets:   {', '.join(engine.symbols)}",
              f"  Data dir:  {config.data_dir.resolve()}",
              f"  Fund:      {engine.startup_message()}"]
+    if alerts is not None and alerts.enabled:
+        lines.append(f"  Alerts:    {alerts.describe()}, on every trade")
     if url:
         lines.append(f"  Dashboard: {url}")
     return "\n".join(lines)
@@ -225,7 +235,9 @@ def run_live(config: Config, engine: Engine, lock: FundLock) -> int:
     lock.note(url)
     if server.server_address[1] != config.port and config.port:
         print(f"Port {config.port} is busy; using {server.server_address[1]} instead.")
-    print(banner(config, engine, url))
+    alerts = make_notifier(engine)
+    alerts.start_from(engine.snapshot())
+    print(banner(config, engine, url, alerts))
     if not is_loopback(config.host):
         print("  WARNING:   the dashboard and its Reset button are open to your network, with no password.")
     print("Press Ctrl+C to stop. The fund is saved after every poll.\n")
@@ -244,6 +256,7 @@ def run_live(config: Config, engine: Engine, lock: FundLock) -> int:
                 continue
             trades, last_trade_id = new_trades_since(state, last_trade_id)
             print(tick_line(state, trades, color), flush=True)
+            alerts.observe(state)
     except KeyboardInterrupt:
         print("\nStopping...")
     finally:
@@ -257,10 +270,14 @@ def run_live(config: Config, engine: Engine, lock: FundLock) -> int:
 
 
 def run_once(config: Config, engine: Engine) -> int:
-    print(banner(config, engine))
+    alerts = make_notifier(engine)
+    alerts.start_from(engine.snapshot())
+    print(banner(config, engine, alerts=alerts))
     color = use_color()
     last_trade_id = max([t["id"] for t in engine.snapshot()["trades"]] + [0])
     state = engine.tick()
+    alerts.observe(state)
+    alerts.flush()
     trades, _ = new_trades_since(state, last_trade_id)
     print()
     print(tick_line(state, trades, color))
@@ -285,6 +302,21 @@ def run_export(config: Config, engine: Engine) -> int:
     return status
 
 
+def run_notify_test() -> int:
+    """``--notify-test``: send one test message to the configured chats and say whether it arrived."""
+    alerts = from_env(os.environ)
+    if not alerts.enabled:
+        print("No alerts are set up. Set MHF_TELEGRAM_TOKEN and MHF_TELEGRAM_CHAT_ID, or MHF_WEBHOOK_URL "
+              "(see the README, \"Trade alerts\").", file=sys.stderr)
+        return 1
+    failures = alerts.send_now("Mini Hedge Fund: test alert. Trades from your paper fund will arrive here.")
+    for failure in failures:
+        print(f"Could not send: {failure}", file=sys.stderr)
+    if not failures:
+        print(f"Test alert sent to {alerts.describe()}.")
+    return 1 if failures else 0
+
+
 def run_long_replay(config: Config, feed) -> int:
     """``--long-replay``: the same strategies, fees and slippage on four candle sizes. No fund is touched."""
     from .robustness import compute, format_table
@@ -307,6 +339,8 @@ def main(argv=None, prog: str = "mini-hedge-fund") -> int:
         except (AttributeError, ValueError):
             pass
     config = parse_args(argv, prog=prog)
+    if config.notify_test:
+        return run_notify_test()
     if config.long_replay:  # reads prices only: no fund, no lock, no server
         feed = DemoFeed(seed=config.seed) if config.demo else MarketFeed(twelve_data_key=config.twelve_data_key)
         return run_long_replay(config, feed)
