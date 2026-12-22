@@ -6,6 +6,8 @@
 ![Dependencies](https://img.shields.io/badge/dependencies-0-2ea44f)
 [![MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
+[Mini Hedge Fund in 30 seconds](https://naimkatiman.github.io/trading/mini-hedge-fund/)
+
 **Would a simple trading strategy actually make money on today's market, and would it beat just
 buying and holding?** Mini Hedge Fund answers that with real, live prices and fake money: one
 command, no account, no API key, nothing to install.
