@@ -107,12 +107,13 @@ class Portfolio:
         sleeve = self.sleeves[strategy]
         return sleeve.allocation / len(self.symbols) + sleeve.slot_pnl.get(symbol, 0.0)
 
-    def buy(self, strategy: str, symbol: str, price: float, t: float, reason: str) -> Trade | None:
-        """Open a position with the slot's value. None if already holding or nothing to spend."""
+    def buy(self, strategy: str, symbol: str, price: float, t: float, reason: str,
+            size: float = 1.0) -> Trade | None:
+        """Open a position with ``size`` (0 to 1) of the slot's value. None if already holding or nothing to spend."""
         if self.position(strategy, symbol) or price <= 0:
             return None
         sleeve = self.sleeves[strategy]
-        budget = min(self.slot_value(strategy, symbol), sleeve.cash)
+        budget = min(self.slot_value(strategy, symbol) * max(0.0, min(1.0, size)), sleeve.cash)
         if budget < MIN_NOTIONAL:
             return None
         fill = price * (1 + self.slippage)

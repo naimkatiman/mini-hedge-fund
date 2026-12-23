@@ -12,6 +12,7 @@ import json
 import math
 import random
 import ssl
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -513,8 +514,10 @@ class DemoFeed:
         self._clock = clock
         self._markets: dict[str, _DemoMarket] = {}
         # The long replays run on their own thread, so they get their own (identical) price paths:
-        # a path's caches are not safe to grow from two threads at once.
+        # a path's caches are not safe to grow from two threads at once. The daily robots read them
+        # from the poll thread too, hence the lock.
         self._history_markets: dict[str, _DemoMarket] = {}
+        self._history_lock = threading.Lock()
 
     def _market(self, symbol: str) -> _DemoMarket:
         if symbol not in self._markets:
@@ -549,6 +552,10 @@ class DemoFeed:
 
     def history(self, symbol: str, seconds: int) -> list[Candle]:
         """The last DEMO_LONG_BARS closed candles of ``seconds`` each, sampled from the same path."""
+        with self._history_lock:
+            return self._sample_history(symbol, seconds)
+
+    def _sample_history(self, symbol: str, seconds: int) -> list[Candle]:
         market = self._history_markets.setdefault(symbol, _DemoMarket(self._seed, symbol))
         newest = (int(self._clock()) // seconds - 1) * seconds
         step = seconds / DEMO_LONG_SAMPLES

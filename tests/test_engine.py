@@ -15,7 +15,7 @@ from hedgefund.config import Config
 from hedgefund.engine import Engine, make_demo_engine
 from hedgefund.market import DAY, TIMEFRAME, Reference
 from hedgefund.store import Store, StoreError
-from hedgefund.strategies import TrendFollowing
+from hedgefund.strategies import CLASSIC, STRATEGIES, TrendFollowing
 
 STATE_KEYS = {"version", "mode", "status", "account", "strategies", "markets", "positions",
               "trades", "equity_curve", "backtest", "robustness", "events"}
@@ -49,7 +49,7 @@ class EngineTestCase(unittest.TestCase):
         self.tmp.cleanup()
 
     def new_engine(self):
-        return Engine(self.config, self.feed, Store(self.config.db_path), clock=self.feed.now)
+        return Engine(self.config, self.feed, Store(self.config.db_path), strategies=CLASSIC, clock=self.feed.now)
 
 
 class StateTest(EngineTestCase):
@@ -348,7 +348,8 @@ class DemoEngineTest(unittest.TestCase):
             self.assertEqual(state["mode"], "demo")
             self.assertEqual(state["status"]["state"], "running")
             self.assertEqual({m["source"] for m in state["markets"]}, {"demo"})
-            self.assertEqual(state["backtest"]["bars"], 672)
+            self.assertEqual([s["id"] for s in state["strategies"]], [s.id for s in STRATEGIES])
+            self.assertEqual((state["backtest"]["timeframe"], state["backtest"]["bars"]), ("1d", 552))
             again = make_demo_engine(Path(tmp) / "second", now=1_797_000_030.0)
             self.assertEqual(again.snapshot()["backtest"], state["backtest"])  # deterministic
 

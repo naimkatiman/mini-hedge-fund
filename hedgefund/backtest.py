@@ -7,8 +7,8 @@ closed candle, and ``run_backtest`` calls it bar by bar over history.
 from __future__ import annotations
 
 from .config import SLIPPAGE, TAKER_FEE
-from .market import TIMEFRAME, Candle
-from .portfolio import Benchmark, Portfolio, Trade, downsample, iso, max_drawdown_pct, pct_change
+from .market import DAY, TIMEFRAME, Candle
+from .portfolio import Benchmark, Portfolio, Position, Trade, downsample, iso, max_drawdown_pct, pct_change
 from .strategies import Strategy
 
 LOOKBACK = 300  # closed candles handed to a strategy (enough for EMA 50 to settle)
@@ -32,12 +32,53 @@ def trade_closed_candle(portfolio: Portfolio, strategies: list[Strategy], symbol
         signal = strategy.signal(window, position or False)
         trade = None
         if signal and signal.action == "buy" and not position:
-            trade = portfolio.buy(strategy.id, symbol, price, t, signal.reason)
+            trade = portfolio.buy(strategy.id, symbol, price, t, signal.reason, strategy.size(window))
         elif signal and signal.action == "sell" and position:
             trade = portfolio.sell(strategy.id, symbol, price, t, signal.reason)
         if trade:
             trades.append(trade)
     return trades
+
+
+def standing_position(strategy: Strategy, candles: list[Candle]) -> Position | None:
+    """What the rule would be holding now had it followed these candles from the start, or None."""
+    position = None
+    for end in range(strategy.warmup, len(candles) + 1):
+        window = candles[max(0, end - LOOKBACK):end]
+        close = window[-1].c
+        if position:
+            position.high_since_entry = max(position.high_since_entry, close)
+        signal = strategy.signal(window, position or False)
+        if signal and signal.action == "buy" and not position:
+            position = Position(strategy.id, "", 1.0, close, window[-1].t, close, 0.0)
+        elif signal and signal.action == "sell":
+            position = None
+    return position
+
+
+def catch_up(portfolio: Portfolio, strategy: Strategy, symbol: str, candles: list[Candle],
+             price: float, t: float) -> list[Trade]:
+    """Bring one slot in line with its rule after a gap: join a move already running, or leave one that ended.
+
+    Used for daily strategies when a fund starts or was off for days. Waiting for the next fresh signal
+    could take months, and an exit missed while off would leave the fund holding through a fall.
+    """
+    window, held = candles[-LOOKBACK:], portfolio.position(strategy.id, symbol)
+    standing = standing_position(strategy, candles)
+    if standing and held:
+        held.high_since_entry = standing.high_since_entry  # counts the days the fund was off
+        return []
+    if standing:
+        since = iso(standing.opened_at)[:10]
+        trade = portfolio.buy(strategy.id, symbol, price, t, f"joined a move that started on {since}",
+                              strategy.size(window))
+        if trade:
+            portfolio.position(strategy.id, symbol).high_since_entry = max(standing.high_since_entry, price)
+    elif held:
+        trade = portfolio.sell(strategy.id, symbol, price, t, "the move ended while the fund was off")
+    else:
+        trade = None
+    return [trade] if trade else []
 
 
 def verdict(fund_return: float, benchmark_return: float, seconds: float) -> str:
@@ -72,6 +113,7 @@ def run_backtest(candles_by_symbol: dict[str, list[Candle]], strategies: list[St
     times = times[-bars:]
     cursor = {symbol: 0 for symbol in symbols}
     curve: list[tuple[float, float, float]] = []
+    started: set[str] = set()
     sleeve_curves: dict[str, list[float]] = {s.id: [] for s in strategies}
 
     for t in times:
@@ -85,6 +127,11 @@ def run_backtest(candles_by_symbol: dict[str, list[Candle]], strategies: list[St
                 continue  # this market has no candle at this time
             history = candles[max(0, end - LOOKBACK):end]
             portfolio.mark({symbol: history[-1].c})
+            if symbol not in started and timeframe >= DAY:  # start the way a new live fund does
+                started.add(symbol)
+                for strategy in strategies:
+                    catch_up(portfolio, strategy, symbol, candles[:end], history[-1].c, t + timeframe)
+                continue
             trade_closed_candle(portfolio, strategies, symbol, history, history[-1].c, t + timeframe)
         benchmark.ensure_entries(portfolio.prices)
         curve.append((t + timeframe, portfolio.equity(), benchmark.value(portfolio.prices)))
@@ -115,6 +162,7 @@ def run_backtest(candles_by_symbol: dict[str, list[Candle]], strategies: list[St
             "trades": len(portfolio.trades),
         },
         "benchmark_return_pct": round(benchmark_return, 2),
+        "benchmark_max_drawdown_pct": round(max_drawdown_pct([point[2] for point in curve]), 2),
         "strategies": strategy_rows,
         "equity_curve": [
             {"t": iso(t), "equity": round(equity, 2), "benchmark": round(bench, 2)}

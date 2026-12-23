@@ -319,6 +319,7 @@ def run_notify_test() -> int:
 
 def run_long_replay(config: Config, feed) -> int:
     """``--long-replay``: the same strategies, fees and slippage on four candle sizes. No fund is touched."""
+    from .market import DAY
     from .robustness import compute, format_table
     from .strategies import STRATEGIES
 
@@ -328,7 +329,7 @@ def run_long_replay(config: Config, feed) -> int:
     print("  Downloading candles...", flush=True)
     state = compute(feed, list(config.symbols), list(STRATEGIES), config.capital, config.fee, config.slippage)
     print()
-    print(format_table(state, demo=config.demo))
+    print(format_table(state, demo=config.demo, traded="1d" if all(s.timeframe == DAY for s in STRATEGIES) else None))
     if config.card_path and state["periods"]:
         from .sharecard import share_card_svg
         card = {"mode": "demo" if config.demo else "live", "robustness": state,

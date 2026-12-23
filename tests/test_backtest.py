@@ -9,7 +9,7 @@ from hedgefund import backtest
 from hedgefund.backtest import run_backtest, trade_closed_candle, verdict
 from hedgefund.market import parse_kraken_ohlc
 from hedgefund.portfolio import Portfolio, iso
-from hedgefund.strategies import STRATEGIES, MeanReversion
+from hedgefund.strategies import CLASSIC as STRATEGIES, MeanReversion
 
 WARMUP = 3 * max(strategy.warmup for strategy in STRATEGIES)  # 153 candles before the first replayed bar
 

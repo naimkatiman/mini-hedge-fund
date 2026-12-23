@@ -7,7 +7,7 @@ buying and holding?" Most people answer that with a hunch or a YouTube video. Mi
 with real, live prices and fake money: one command, no account, no API key, no install.
 
 Within 10 seconds of `python fund.py` the user sees:
-1. A **7-day replay** (backtest on real Kraken 15-minute candles): each strategy vs buy-and-hold.
+1. A **replay of about 1.5 years** (backtest on real Kraken daily candles): each strategy vs buy-and-hold.
 2. A **live paper fund** ($10,000 shared account) that keeps trading forward every minute and
    **survives restarts** (SQLite), so tomorrow they can see whether the replay held up.
 
@@ -81,7 +81,7 @@ Terminal tick line (one per poll):
 | BTC  | BTC/USD    | Kraken `XBTUSD`                                | fallback Coinbase `BTC-USD` |
 | ETH  | ETH/USD    | Kraken `ETHUSD`                                | fallback Coinbase `ETH-USD` |
 | SOL  | SOL/USD    | Kraken `SOLUSD`                                | fallback Coinbase `SOL-USD` |
-| GOLD | Gold (PAXG)| Kraken `PAXGUSD` (PAX Gold, 1 token = 1 troy oz, trades 24/7, has history) | Swissquote XAU/USD spot shown as a reference price + basis; if `TWELVE_DATA_API_KEY` is set, XAU/USD candles from Twelve Data replace PAXG |
+| GOLD | Gold (PAXG)| Kraken `PAXGUSD` (PAX Gold, 1 token = 1 troy oz, trades 24/7, has history) | Swissquote XAU/USD spot shown as a reference price + basis; if `TWELVE_DATA_API_KEY` is set, XAU/USD prices and 15-minute candles from Twelve Data replace PAXG; daily candles stay PAXG |
 
 Endpoints (all keyless, verified live 2026-12-20):
 - Kraken OHLC: `https://api.kraken.com/0/public/OHLC?pair=XBTUSD&interval=15` -> `{"error":[],"result":{"<KEY>":[[time,open,high,low,close,vwap,volume,count],...],"last":N}}`.
@@ -124,6 +124,8 @@ Base class, deliberately tiny so users can add their own (README shows a 15-line
 class Strategy:
     id: str; name: str; description: str   # description = one plain-English sentence
     warmup: int                              # closed candles needed
+    timeframe: int                           # seconds per candle: 900 (default) or 86400
+    def size(self, candles) -> float: ...    # share of the slot to invest, 0 to 1 (default 1)
     params: dict
     def signal(self, candles: list[Candle], in_position: bool) -> Signal | None: ...
 # Signal(action="buy"|"sell", reason="EMA 20 crossed above EMA 50 (47,210 > 47,180)")
@@ -132,17 +134,26 @@ Signals are evaluated only on CLOSED candles, once per new closed candle per sym
 no double trades within a candle). Up to 4 unseen closed candles are evaluated in order (filled at
 the current price); more than that are skipped with a warning event. Long or flat only (no shorting, no leverage): say so in README.
 
-1. **TrendFollowing** (`trend`): EMA fast 20, slow 50 on closes. Buy when fast crosses above slow
-   and not in position; sell when fast crosses below slow and in position. Optional ATR(14)
+Daily strategies (`timeframe = 86400`) use `feed.history(symbol, 86400)`, fetched once per new day and
+retried every 5 minutes while the new candle is missing. No daily candles means no trades and a `degraded`
+status. On a new fund, or with more than one unseen day, `catch_up` moves each slot to the position the rule
+would hold now. How the rules were picked: `docs/RESEARCH.md`.
+
+1. **DailyTrend** (`trend1d`): the TrendFollowing rule on daily candles, sized by volatility.
+2. **DailyBreakout** (`breakout1d`): buy above the highest of the previous 55 closes, sell below the lowest
+   of the previous 20, sized by volatility.
+   Size = min(1, 40% / yearly volatility of the last 30 closes), set at entry and not rebalanced.
+3. **TrendFollowing** (`trend`, classic): EMA fast 20, slow 50 on closes. Buy when fast crosses above slow
+   and not in position; sell when fast is below slow and in position. Optional ATR(14)
    trailing stop at 3x ATR from the highest close since entry (sell, reason "trailing stop").
-2. **MeanReversion** (`meanrev`): 20-bar SMA and stdev, z = (close - sma)/stdev. Buy when z < -2 and
+4. **MeanReversion** (`meanrev`, classic): 20-bar SMA and stdev, z = (close - sma)/stdev. Buy when z < -2 and
    not in position; sell when z >= 0 (reverted to mean) or z > +2; stop-loss at -4% from entry.
    Guard stdev == 0.
-3. **Buy & Hold** benchmark (not a strategy sleeve): equal-weight buy of every symbol at fund
+5. **Buy & Hold** benchmark (not a strategy sleeve): equal-weight buy of every symbol at fund
    inception price; shown as a line on the equity chart and as "vs benchmark" numbers.
 
-Registry: `STRATEGIES = [TrendFollowing(), MeanReversion()]`; adding a class to the list is the only
-step to add a strategy.
+Registry: `STRATEGIES = [DailyTrend(), DailyBreakout()]` for new funds; adding a class to the list is the only
+step to add a strategy. `CLASSIC = [TrendFollowing(), MeanReversion()]` is only for funds saved with them.
 
 ## Portfolio accounting (portfolio.py)
 
@@ -168,7 +179,7 @@ step to add a strategy.
 The first replayed bar keeps 3x the longest strategy warm-up (153 candles) as history, so a fresh
 fund with 719 Kraken candles replays about 6 days; the verdict states the real span.
 `run_backtest(candles_by_symbol, strategies, capital, fee, slippage) -> dict` replays the same
-Portfolio + strategies bar by bar over the backfilled closed candles (up to ~7 days of 15m bars),
+Portfolio + strategies bar by bar over the closed candles (all daily candles, or ~7 days of 15m bars),
 returning the same per-strategy numbers + equity curve + trades + buy-and-hold return. Must use
 exactly the same code path as live trading (no second implementation). Re-run on startup and when
 new candles arrive (at most once per 15 minutes). This is what makes the app useful in the first
@@ -220,7 +231,7 @@ State JSON (all times ISO 8601 UTC with `Z`, money as floats, nulls allowed wher
                   "description": "Buys when the short-term average climbs above the long-term average, sells when it drops back.",
                   "allocation": 5000, "equity": 5150.2, "pnl": 150.2, "return_pct": 3.0,
                   "trades": 6, "closed_trades": 3, "win_rate": 66.7, "exposure_pct": 50.0,
-                  "params": {"fast": 20, "slow": 50}}],
+                  "timeframe": 86400, "params": {"fast": 20, "slow": 50}}],
   "markets": [{"symbol": "BTC", "display": "BTC/USD", "source": "kraken", "price": 47215.0,
                "change_24h_pct": 1.2, "updated": "...", "stale": false, "warming_up": null,
                "sparkline": [ /* last 96 closes */ ],
@@ -237,7 +248,7 @@ State JSON (all times ISO 8601 UTC with `Z`, money as floats, nulls allowed wher
   "equity_curve": [{"t": "...", "equity": 10000.0, "benchmark": 10000.0}],      // <= 500 points
   "backtest": {"from": "...", "to": "...", "bars": 672, "timeframe": "15m",
                "account": {"return_pct": 1.8, "max_drawdown_pct": -2.1, "trades": 14},
-               "benchmark_return_pct": -0.6,
+               "benchmark_return_pct": -0.6, "benchmark_max_drawdown_pct": -4.0,
                "strategies": [{"id": "trend", "return_pct": 2.5, "trades": 8, "win_rate": 50.0, "max_drawdown_pct": -1.9}],
                "equity_curve": [{"t": "...", "equity": 10000.0, "benchmark": 10000.0}],
                "verdict": "Over the last 7 days the fund returned +1.80% vs buy-and-hold -0.60%."},  // null until computed
@@ -250,7 +261,7 @@ State JSON (all times ISO 8601 UTC with `Z`, money as floats, nulls allowed wher
                                  "win_rate": 41.0, "max_drawdown_pct": -18.0, "beat_hold": true}],
                  "curve": [{"equity": 10000.0, "benchmark": 10000.0}],   // <= 60 points
                  "missing": {"GOLD": "Kraken: can't connect"}}],      // only when a market had no candles
-                 // first the 7-day 15m replay (from "backtest"), then 1h, 4h and 1d
+                 // first the 15m replay, then 1h, 4h and 1d
     "errors": {"4h": "BTC: Kraken: can't connect"},  // timeframes that could not be replayed at all
     "strategies": [{"id": "trend", "name": "Trend Following", "beat": 2, "of": 4, "edge_points": 1.6}],
     "verdict": "Trend Following beat buy-and-hold in 3 of 4 periods, up to 1.5 years."
@@ -261,8 +272,7 @@ State JSON (all times ISO 8601 UTC with `Z`, money as floats, nulls allowed wher
 
 ## Long replays (robustness.py)
 
-A 7-day replay is a tiny sample, so the same strategies also run on Kraken 1-hour, 4-hour and daily
-candles (the newest 720 at each interval, Kraken's limit; Coinbase is the fallback for 1h and 1d,
+The same strategies also run on Kraken 15-minute, 1-hour, 4-hour and daily candles (the newest 720 at each interval, Kraken's limit; Coinbase is the fallback for 1h and 1d,
 it has no 4h). After the usual 3x warm-up that is about 3 weeks, 3 months and 1.5 years. Same
 `run_backtest`, fees and slippage; strategy parameters stay in candles (EMA 20/50 on daily candles is
 the classic daily crossover). Gold uses Kraken PAX Gold here even with a Twelve Data key. The engine
@@ -281,9 +291,9 @@ Top to bottom:
    "Updated 12s ago · next in 48s" countdown, PAPER MONEY badge.
 2. **Hero answer** (the problem, answered in one sentence): big equity number, return %, and a
    sentence like "Your strategies are **beating** buy-and-hold by 1.2 points since Dec 18" or
-   "**trailing** ...". Until the live fund is a day old, show the backtest verdict instead, with the live numbers as a
+   "**trailing** ...". Until the live fund is a month old (a day for 15-minute robots), show the backtest verdict instead, with the live numbers as a
    neutral "too early to tell" line (early on the gap is mostly buy-and-hold's entry fees).
-3. **Equity chart**: fund vs buy-and-hold line, toggle Live / 7-day replay, hover crosshair tooltip
+3. **Equity chart**: fund vs buy-and-hold line, toggle Live / replay, hover crosshair tooltip
    with time + both values, responsive.
 4. **Strategy cards** (one per strategy): plain-English description, P&L, return, win rate, trades,
    exposure bar, replay result beside the live result, current params.

@@ -17,7 +17,8 @@ TEXT, TEXT2 = "#eef2f1", "#9aa6a5"
 UP, DOWN, HOLD = "#3fcf8e", "#f0706a", "#8f9ca3"
 FONT = "Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
 CANDLES = {"15m": "15-min candles", "1h": "hourly candles", "4h": "4-hour candles", "1d": "daily candles"}
-PLAIN = {"trend": "Trend follower", "meanrev": "Dip buyer"}
+PLAIN = {"trend": "Trend follower", "meanrev": "Dip buyer", "trend1d": "Trend follower",
+         "breakout1d": "Breakout buyer"}
 
 
 def _t(x, y, text, size, color=TEXT, weight=400, anchor="start"):

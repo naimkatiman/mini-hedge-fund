@@ -53,6 +53,7 @@ def period_row(result: dict, timeframe: str, strategies: list[Strategy]) -> dict
         "fund_return_pct": result["account"]["return_pct"],
         "fund_max_drawdown_pct": result["account"]["max_drawdown_pct"],
         "benchmark_return_pct": hold,
+        "benchmark_max_drawdown_pct": result["benchmark_max_drawdown_pct"],
         "strategies": [
             {
                 "id": row["id"],
@@ -138,7 +139,7 @@ def long_replays(fetch_history: Callable[[str, int], list[Candle]], symbols: Ite
 
 def robustness_state(short_replay: dict | None, long_rows: list[dict], errors: dict[str, str],
                      strategies: list[Strategy], computed_at: float | None) -> dict:
-    """The State JSON ``robustness`` object: the 7-day replay first, then the long replays."""
+    """The State JSON ``robustness`` object: the 15-minute replay first, then the long replays."""
     periods = []
     if short_replay and short_replay.get("strategies"):
         periods.append(period_row(short_replay, short_replay.get("timeframe", "15m"), strategies))
@@ -154,7 +155,7 @@ def robustness_state(short_replay: dict | None, long_rows: list[dict], errors: d
     }
 
 
-def format_table(state: dict, demo: bool = False) -> str:
+def format_table(state: dict, demo: bool = False, traded: str | None = None) -> str:
     """The terminal table printed by ``--long-replay``."""
     periods = state["periods"]
     names = [row["name"] for row in state["strategies"]]
@@ -186,6 +187,12 @@ def format_table(state: dict, demo: bool = False) -> str:
             lines.append(f"{period['timeframe']}: replayed without {', '.join(period['missing'])} (no candles)")
     if state["verdict"]:
         lines += ["", state["verdict"]]
+    longest = periods[-1]
+    if longest.get("benchmark_max_drawdown_pct") is not None:
+        falls = ", ".join(f"{s['name']} {s['max_drawdown_pct']:.1f}%" for s in longest["strategies"])
+        lines.append(f"Worst fall over {longest['span']}: {falls}, buy and hold {longest['benchmark_max_drawdown_pct']:.1f}%.")
+    if traded:
+        lines.append(f"The paper fund trades the {traded} row. The faster rows show what trading more often costs.")
     lines.append("Fees and slippage charged on every trade. " +
                  ("DEMO: made-up prices." if demo else "Paper money only. Not financial advice."))
     return "\n".join(lines)

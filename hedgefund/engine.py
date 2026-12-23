@@ -15,17 +15,22 @@ from collections import deque
 from pathlib import Path
 
 from . import __version__
-from .backtest import LOOKBACK, run_backtest, trade_closed_candle
+from .backtest import BACKTEST_BARS, LOOKBACK, catch_up, run_backtest, trade_closed_candle
 from .config import Config
-from .market import DAY, SOURCE_LABELS, TIMEFRAME, Candle, DemoFeed, Quote, Reference, describe_error
-from .robustness import REFRESH_SECONDS, RETRY_SECONDS, long_replays, robustness_state
+from .market import (DAY, HISTORY_TIMEFRAMES, SOURCE_LABELS, TIMEFRAME, Candle, DemoFeed, FeedError, Quote, Reference,
+                     describe_error)
+from .robustness import ALL_BARS, REFRESH_SECONDS, RETRY_SECONDS, long_replays, robustness_state, span_words
 from .portfolio import Benchmark, Portfolio, Trade, downsample, iso, max_drawdown_pct, pct_change, sharpe_ratio
 from .store import Store, StoreError, thin_snapshots
-from .strategies import STRATEGIES, Strategy
+from .strategies import CLASSIC, STRATEGIES, Strategy
 
 CANDLE_MEMORY = 1000  # closed candles kept in memory per symbol
 CANDLE_RETENTION_SECONDS = 90 * 86_400
 CANDLE_REFRESH_TRIES = 3  # per 15-minute bucket, while the newest closed candle is missing
+OUTDATED = ("this fund trades the original 15-minute robots. From 2024 to 2026, fees took nearly all of their "
+            "money. Run with --reset to wipe it and start one with the daily robots.")
+SLOW_CANDLE_RETRY_SECONDS = 5 * 60  # while a new daily candle has not been published, or its download failed
+MAX_SLOW_LAG = 1  # a daily page may miss the newest day for a while after midnight, never more
 MAX_CATCH_UP_CANDLES = 4  # closed candles that arrive late are still evaluated, up to one hour's worth
 MAX_BACKOFF_SECONDS = 300
 QUOTE_STALE_SECONDS = 3600
@@ -72,7 +77,9 @@ class Engine:
         self.feed = feed
         self.store = store
         self.mode = "demo" if config.demo else "live"
-        self._all_strategies = list(STRATEGIES if strategies is None else strategies)
+        self._new_fund_strategies = list(STRATEGIES if strategies is None else strategies)
+        # A saved fund may still trade the original robots; a new one never gets them by default.
+        self._all_strategies = self._new_fund_strategies + ([] if strategies is not None else list(CLASSIC))
         self._clock = clock
         self._monotonic = monotonic  # schedules polls, so a clock change cannot stall them
         self._lock = threading.RLock()  # fund state and the published state
@@ -84,6 +91,9 @@ class Engine:
         self._candles: dict[str, list[Candle]] = {}
         self._candle_refresh: dict[str, tuple[int, int]] = {}  # symbol -> (bucket, tries)
         self._candle_errors: dict[str, str] = {}
+        self._slow: dict[tuple[str, int], list[Candle]] = {}  # (symbol, seconds) -> daily candles
+        self._slow_retry_at: dict[tuple[str, int], float] = {}
+        self._slow_errors: dict[tuple[str, int], str] = {}
         self._quotes: dict[str, Quote] = {}
         self._quote_errors: dict[str, str] = {}
         self._marked_at: dict[str, float] = {}  # when each price the fund is valued at was quoted
@@ -91,8 +101,11 @@ class Engine:
         self._references: dict[str, Reference] = {}
         self._reference_errors: dict[str, str] = {}
         self._backtest: dict | None = None
+        self._fast_replay: dict | None = None  # the same rules on 15-minute candles, for "Does it hold up?"
         self._backtest_key: tuple | None = None
         self._backtest_at = 0.0
+        self._fast_key: tuple | None = None
+        self._fast_at = 0.0
         self._long_rows: list[dict] = []  # 1h, 4h and 1d replays, from their own thread
         self._long_errors: dict[str, str] = {}
         self._long_at: float | None = None
@@ -144,10 +157,12 @@ class Engine:
         if self.config.symbols != self.symbols:
             self._log(now, "warning", f"This saved fund trades {','.join(self.symbols)}; --symbols is ignored. "
                                       "Use --reset to change markets.")
-        missing = [s.name for s in self._all_strategies if s.id not in self.portfolio.sleeves]
-        if missing:
+        missing = [s.name for s in self._new_fund_strategies if s.id not in self.portfolio.sleeves]
+        if self._outdated():
+            self._log(now, "warning", OUTDATED)
+        elif missing:
             self._log(now, "warning", f"{', '.join(missing)} is not part of this saved fund; use --reset to add it.")
-        self._log(now, "info", self.startup_message())
+        self._log(now, "info", self.startup_message().splitlines()[0])
         self._save(now)
 
     def _restore_prices(self, last_prices: dict[str, tuple[float, float]]) -> None:
@@ -162,7 +177,7 @@ class Engine:
 
     def _create_fund(self, now: float, symbols: list[str], capital: float) -> None:
         self.symbols = symbols
-        self.strategies = list(self._all_strategies)
+        self.strategies = list(self._new_fund_strategies)
         self.portfolio = Portfolio(capital, [s.id for s in self.strategies], symbols,
                                    self.config.fee, self.config.slippage)
         self.benchmark = Benchmark(capital, symbols, self.config.fee, self.config.slippage)
@@ -175,17 +190,24 @@ class Engine:
     def _last_equity(self) -> float:
         return self._series[-1][1] if self._series else self.portfolio.equity()
 
+    def _outdated(self) -> bool:
+        """True for a saved fund that still trades the original robots while newer ones exist."""
+        have = {s.id for s in self.strategies}
+        return bool(have & {s.id for s in CLASSIC}) and any(s.id not in have for s in self._new_fund_strategies)
+
     def startup_message(self) -> str:
         """'Resumed fund from 2026-12-18, equity $10,231.40' or the creation notice."""
         if self.resumed:
             started = time.strftime("%Y-%m-%d", time.localtime(self.inception))  # the user's calendar day
-            return f"Resumed fund from {started}, equity {money(self._last_equity())}"
+            note = f"\n  Note:      {OUTDATED}" if self._outdated() else ""
+            return f"Resumed fund from {started}, equity {money(self._last_equity())}{note}"
         return f"Created a new fund with {money(self.portfolio.starting_capital)} paper money"
 
     def reset(self) -> None:
         """Wipe the fund and start again in place (market data is kept)."""
         with self._lock:
             now = self._clock()
+            robots = {s.id for s in self.strategies}
             self.store.wipe_fund()
             self._events.clear()
             self._pending_events.clear()
@@ -204,6 +226,8 @@ class Engine:
                 self._series.append((now, self.portfolio.equity(), self.benchmark.value(self.portfolio.prices)))
             self._save(now, snapshot=self._series[-1] if self._series else None)
             self._long_rows, self._long_errors, self._long_at = [], {}, None  # strategies may have changed
+            if {s.id for s in self.strategies} != robots:  # that replay was about the old robots
+                self._backtest = self._backtest_key = self._fast_replay = self._fast_key = None
             self._state = self._build_state(now)
             state = self._state
         self._publish(state)
@@ -218,6 +242,8 @@ class Engine:
             fetched = self._fetch(now)
             with self._lock:
                 self._merge_candles(fetched["candles"], fetched["candle_errors"])
+                self._slow.update(fetched["slow"])
+                self._slow_errors = fetched["slow_errors"]
             self._maybe_backtest(now)
             with self._lock:
                 self._apply(now, fetched)
@@ -243,6 +269,7 @@ class Engine:
                     self.store.save_candles(symbol, candles[symbol])
             except Exception as exc:
                 candle_errors[symbol] = describe_error(exc)
+        slow, slow_errors = self._fetch_slow(symbols, now)
         references, reference_errors = {}, {}
         for symbol in symbols:
             try:
@@ -253,8 +280,39 @@ class Engine:
             if reference is not None:
                 references[symbol] = reference
         return {"quotes": quotes, "quote_errors": quote_errors, "candles": candles,
-                "candle_errors": candle_errors, "references": references,
+                "candle_errors": candle_errors, "slow": slow, "slow_errors": slow_errors, "references": references,
                 "reference_errors": reference_errors, "feed_events": self.feed.drain_events()}
+
+    def _slow_timeframes(self) -> list[int]:
+        return sorted({s.timeframe for s in self.strategies if s.timeframe != TIMEFRAME})
+
+    def _fetch_slow(self, symbols: list[str], now: float) -> tuple[dict, dict]:
+        """Daily candles for the daily strategies: once a day, and every few minutes while one is due."""
+        fetched, errors = {}, {}
+        for seconds in self._slow_timeframes():
+            for symbol in symbols:
+                key, have = (symbol, seconds), self._slow.get((symbol, seconds))
+                if have and have[-1].t >= (int(now // seconds) - 1) * seconds:
+                    continue  # already holds the newest finished candle
+                if now < self._slow_retry_at.get(key, 0):
+                    if key in self._slow_errors:
+                        errors[key] = self._slow_errors[key]
+                    continue
+                self._slow_retry_at[key] = now + SLOW_CANDLE_RETRY_SECONDS
+                try:
+                    candles = self.feed.history(symbol, seconds)
+                    if not candles:
+                        raise FeedError("no candles")
+                    if candles[-1].t < (int(now // seconds) - 1 - MAX_SLOW_LAG) * seconds:
+                        raise FeedError("daily candles are out of date")
+                    if not have or candles[-1].t >= have[-1].t:  # never go back to an older page
+                        fetched[key] = candles
+                except Exception as exc:
+                    errors[key] = describe_error(exc)
+        return fetched, errors
+
+    def _candles_for(self, symbol: str, timeframe: int) -> list[Candle]:
+        return self._candles.get(symbol, []) if timeframe == TIMEFRAME else self._slow.get((symbol, timeframe), [])
 
     def _needs_candles(self, symbol: str, now: float) -> bool:
         """Fetch once per 15-minute bucket; retry every poll after an error, and a few times
@@ -279,22 +337,59 @@ class Engine:
         self._candle_errors.update(errors)
 
     def _maybe_backtest(self, now: float) -> None:
-        """Re-run the 7-day replay when new candles arrive, at most once per 15 minutes."""
-        key = tuple((symbol, candles[-1].t) for symbol, candles in self._candles.items() if candles)
+        """Re-run the replay when new candles arrive, at most once per 15 minutes.
+
+        It uses the candles the fund trades on: about 7 days of 15-minute candles, or every daily
+        candle the feed offers (about 1.5 years) for the daily strategies."""
+        strategies, main = self.strategies, self._main_timeframe()
+        if main != TIMEFRAME:
+            self._maybe_fast_replay(strategies, now)
+        key = self._newest_candles(main)
         if not key or key == self._backtest_key:
             return
         if self._backtest is not None and now - self._backtest_at < TIMEFRAME:
             return
-        candles = {symbol: list(self._candles[symbol]) for symbol in self.symbols if self._candles.get(symbol)}
-        result = run_backtest(candles, self.strategies, self.portfolio.starting_capital,
-                              self.portfolio.fee, self.portfolio.slippage)
+        result = self._replay([s for s in strategies if s.timeframe == main], main)
+        for seconds in {s.timeframe for s in strategies} - {main}:  # a mixed fund: add the others' own results
+            other = self._replay([s for s in strategies if s.timeframe == seconds], seconds)
+            if result and other:
+                result["strategies"] += other["strategies"]
         self.store.prune_candles(now - CANDLE_RETENTION_SECONDS)
         with self._lock:
+            if self.strategies is not strategies:
+                return  # the fund was reset meanwhile: this result is about the old robots
             first = self._backtest is None
             self._backtest, self._backtest_key, self._backtest_at = result, key, now
             if result and first:
-                self._log(now, "info", f"7-day replay finished: fund {result['account']['return_pct']:+.2f}% "
+                span = span_words(result["bars"] * main)
+                self._log(now, "info", f"Replay of the last {span} finished: fund {result['account']['return_pct']:+.2f}% "
                                        f"vs buy-and-hold {result['benchmark_return_pct']:+.2f}%")
+
+    def _maybe_fast_replay(self, strategies: list[Strategy], now: float) -> None:
+        """The 15-minute row of "Does it hold up?" for a daily fund, on its own 15-minute clock."""
+        key = self._newest_candles(TIMEFRAME)
+        if not key or key == self._fast_key or (self._fast_replay is not None and now - self._fast_at < TIMEFRAME):
+            return
+        result = self._replay(strategies, TIMEFRAME)
+        with self._lock:
+            if self.strategies is strategies:
+                self._fast_replay, self._fast_key, self._fast_at = result, key, now
+
+    def _newest_candles(self, seconds: int) -> tuple:
+        return tuple((symbol, seconds, candles[-1].t) for symbol in self.symbols
+                     for candles in [self._candles_for(symbol, seconds)] if candles)
+
+    def _main_timeframe(self) -> int:
+        """The candle size most of the fund trades on (the slowest, on a tie)."""
+        sizes = [s.timeframe for s in self.strategies] or [TIMEFRAME]
+        return max(set(sizes), key=lambda seconds: (sizes.count(seconds), seconds))
+
+    def _replay(self, strategies: list[Strategy], seconds: int) -> dict | None:
+        candles = {symbol: list(self._candles_for(symbol, seconds)) for symbol in self.symbols}
+        label = next((name for name, size in HISTORY_TIMEFRAMES.items() if size == seconds), "15m")
+        return run_backtest(candles, strategies, self.portfolio.starting_capital, self.portfolio.fee,
+                            self.portfolio.slippage, bars=BACKTEST_BARS if seconds == TIMEFRAME else ALL_BARS,
+                            timeframe=seconds, label=label)
 
     def _apply(self, now: float, fetched: dict) -> None:
         for level, message in fetched["feed_events"]:
@@ -341,15 +436,23 @@ class Engine:
         evaluated, so a crossover on a candle that arrived late is not lost. More than an hour's worth
         (the fund was off) are skipped with a warning and only the newest is evaluated.
         """
-        candles = self._candles.get(symbol)
-        if not candles:
-            return []
-        newest = candles[-1].t
         trades, skipped = [], 0
         for strategy in self.strategies:
+            candles = self._candles_for(symbol, strategy.timeframe)
+            if not candles:
+                continue
+            newest = candles[-1].t
             seen = self._last_candles.get((strategy.id, symbol), -1)
             unseen = [index for index, candle in enumerate(candles) if candle.t > seen]
             if not unseen:
+                continue
+            if strategy.timeframe >= DAY and (seen < 0 or len(unseen) > 1):
+                # Go straight to where the rule stands now: buying and selling old days at one price only pays fees.
+                try:
+                    trades += catch_up(self.portfolio, strategy, symbol, candles, price, now)
+                except Exception as exc:  # a buggy strategy must not stop the fund
+                    self._log(now, "error", f"Strategy error on {symbol}: {type(exc).__name__}: {exc}")
+                self._last_candles[(strategy.id, symbol)] = newest
                 continue
             if seen < 0 or len(unseen) > MAX_CATCH_UP_CANDLES:
                 if seen >= 0:
@@ -374,7 +477,8 @@ class Engine:
 
     def _update_status(self, now: float) -> None:
         failed = [s for s in self.symbols if s in self._quote_errors]
-        impaired = failed + [s for s in self.symbols if s not in failed and s in self._candle_errors]
+        slow = {symbol: error for (symbol, _), error in self._slow_errors.items()}
+        impaired = failed + [s for s in self.symbols if s not in failed and (s in self._candle_errors or s in slow)]
         if self.symbols and len(failed) == len(self.symbols):
             self._failures += 1
             delay = self._retry_delay()
@@ -388,7 +492,7 @@ class Engine:
             self._failures = 0
             delay = self.config.interval
             if impaired:
-                errors = {**self._candle_errors, **self._quote_errors}
+                errors = {**slow, **self._candle_errors, **self._quote_errors}
                 self._status = "degraded"
                 self._message = (f"{', '.join(impaired)} unavailable ({errors[impaired[0]]}); "
                                  "other markets keep trading")
@@ -493,8 +597,8 @@ class Engine:
                 for t, eq, bench in downsample(self._series, CURVE_POINTS)
             ],
             "backtest": self._backtest,
-            "robustness": robustness_state(self._backtest, self._long_rows, self._long_errors,
-                                           self.strategies, self._long_at),
+            "robustness": robustness_state(self._fast_replay if self._main_timeframe() != TIMEFRAME else self._backtest,
+                                           self._long_rows, self._long_errors, self.strategies, self._long_at),
             "events": [
                 {"time": iso(t), "level": level, "message": message}
                 for t, level, message in list(self._events)[-STATE_EVENTS:][::-1]
@@ -555,7 +659,7 @@ class Engine:
     def _strategy_state(self, strategy: Strategy) -> dict:
         return {"id": strategy.id, "name": strategy.name, "description": strategy.description,
                 **self.portfolio.strategy_summary(strategy.id),
-                "warmup": strategy.warmup, "params": dict(strategy.params)}
+                "warmup": strategy.warmup, "timeframe": strategy.timeframe, "params": dict(strategy.params)}
 
     def _market_state(self, symbol: str, now: float) -> dict:
         quote = self._quotes.get(symbol)
@@ -564,10 +668,11 @@ class Engine:
         indicators = {}
         for strategy in self.strategies:
             try:
-                indicators.update(strategy.indicators(window))
+                indicators.update(strategy.indicators(self._candles_for(symbol, strategy.timeframe)[-LOOKBACK:]))
             except Exception:  # a buggy custom strategy only loses its readout
                 continue
-        need = max((strategy.warmup for strategy in self.strategies), default=0)
+        have, need = min(((len(self._candles_for(symbol, s.timeframe)), s.warmup) for s in self.strategies),
+                         key=lambda pair: pair[0] - pair[1], default=(len(candles), 0))
         change = self._change_24h(quote, candles)
         return {
             "symbol": symbol,
@@ -578,12 +683,13 @@ class Engine:
             "updated": iso(quote.t) if quote else None,
             "stale": (quote is None or symbol in self._quote_errors or symbol in self._restored
                       or now - quote.t > QUOTE_STALE_SECONDS),
-            "warming_up": None if len(candles) >= need else {
-                "have": len(candles), "need": need, "pct": round(len(candles) / need * 100, 1)},
+            "warming_up": None if have >= need else {
+                "have": have, "need": need, "pct": round(have / need * 100, 1)},
             "sparkline": [candle.c for candle in candles[-SPARKLINE_POINTS:]],
             "indicators": {name: _round_indicator(value) for name, value in indicators.items()},
             "reference": self._reference_state(symbol, quote),
-            "error": self._quote_errors.get(symbol) or self._candle_errors.get(symbol),
+            "error": self._quote_errors.get(symbol) or self._candle_errors.get(symbol)
+            or next((error for (name, _), error in self._slow_errors.items() if name == symbol), None),
         }
 
     @staticmethod

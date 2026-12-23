@@ -10,7 +10,7 @@ from hedgefund.market import (COINBASE_HISTORY_URL, HISTORY_TIMEFRAMES, KRAKEN_H
                               MarketFeed)
 from hedgefund.robustness import (compute, format_table, long_replays, robustness_state, span_words,
                                   summarize)
-from hedgefund.strategies import STRATEGIES
+from hedgefund.strategies import CLASSIC as STRATEGIES
 
 DAY = 86_400
 NOW = 1_797_000_000
@@ -143,6 +143,9 @@ class ComputeTest(unittest.TestCase):
         self.assertIn("Buy & hold", table)
         self.assertIn("1.5 years", table)
         self.assertIn("DEMO", table)
+        self.assertIn("Worst fall over", table)
+        self.assertNotIn("The paper fund trades", table)
+        self.assertIn("The paper fund trades the 1d row", format_table(state, traded="1d"))
 
 
 if __name__ == "__main__":
