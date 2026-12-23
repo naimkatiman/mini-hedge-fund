@@ -292,19 +292,23 @@ reconnecting if the stream drops.
 Top to bottom:
 1. **Header band**: name, links to each section, one status word (Live, Starting, Demo, degraded, error,
    reconnecting), "Paper money", theme button. On phones the links are a bar at the bottom.
-2. **Answer**: the gap between the fund and buy-and-hold as one number, whose label names its source
-   ("18-month replay" or "Live paper fund"). Beside it: end value, return and worst fall of both.
-   Until the live fund is a month old (a day for 15-minute robots) the page opens on the replay, and
+2. **Two tabs**: the replay and the live paper fund are different results, so everything under the tabs shows one
+   of them. Until the live fund is a month old (a day for 15-minute robots) the page opens on the replay, and
    the live fund says "too early to tell" (early on the gap is mostly buy-and-hold's entry fees).
-3. **Chart**: return since the start, fund against buy-and-hold, zero line, the gap tinted and labelled in
-   dollars. Point, drag or use the arrow keys to read a day; "Replay from the start" draws it over time.
-   Buttons switch replay / live and the whole fund / one robot.
-4. **Any two dates** (one step away): a flat map, first date across and second date up, coloured and signed by
+3. **Answer**: the gap between the fund and buy-and-hold as one number, whose label names its source
+   ("18-month replay" or "Live paper fund"). Beside it: end value, return and worst fall of both.
+4. **Chart**: return since the start, fund against buy-and-hold, zero line, the gap tinted ("Fund ahead", "Fund
+   behind") and labelled in dollars. Point, drag or use the arrow keys to read a day; "Play from the start"
+   draws it over time. "Against hold" picks the whole fund or one robot.
+5. **Any two dates** (one step away): a flat map, first date across and second date up, coloured and signed by
    whether the fund ended ahead of or behind holding between them. Dragging or "Tilt to 3D" turns the same
    figures into heights over a sheet at zero. Two sliders and a table give them without the picture.
-5. **Live paper fund**, **strategies** (result, trades, closed-trade bars, Details), **periods** (the long
-   replays, saved as a picture), **trades** (a timeline per market, or the log with reasons and CSV),
-   **markets** (price, 24 hours, quote status, robots' result) and the footer with "Reset".
+6. **Strategies** (result, trades, closed-trade bars, Details) and **periods** (the long replays, saved as a picture).
+7. **Live paper fund**: its own teal band, leading with what can be concluded yet, then value, return and costs.
+8. **Trades** (a timeline per market with one named lane per robot, or the log with reasons and CSV), **markets**
+   (robots' result, price, 24 hours, quote status) and the footer with "Reset".
+
+Choices of what is shown are tinted when chosen; actions are outlined buttons.
 
 A quote says which of these it is: live, demo, "Stale" (market closed or an old quote), "Fetch failed" (the
 request failed) or waiting for its first price. Empty states say what happens next. Tabular figures,
