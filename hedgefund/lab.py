@@ -10,6 +10,7 @@ from __future__ import annotations
 import copy
 
 from .backtest import run_backtest
+from .luck import best_of, luck
 from .market import DAY, Candle
 from .robustness import span_words
 from .strategies import DailyBreakout, DailyTrend, Strategy
@@ -93,8 +94,13 @@ def run_lab(candles: dict[str, list[Candle]], robot_id: str, settings: dict, cap
     yours.id = f"{robot_id}-yours"  # both run in one replay, so they need their own sleeves
     pair = [yours, usual]
 
+    luck_single = [None]
+
     def one(rows, bars, label):
-        result = run_backtest(rows, pair, capital, fee, slippage, bars=bars, timeframe=DAY, label="1d")
+        result = run_backtest(rows, pair, capital, fee, slippage, bars=bars, timeframe=DAY, label="1d",
+                              keep_curves=label == "Whole replay")
+        if result and "sleeve_curves" in result:
+            luck_single[0] = luck(result["sleeve_curves"][yours.id])
         if result is None:
             return None
         return {"label": label, "from": result["from"], "to": result["to"], "bars": result["bars"],
@@ -117,8 +123,37 @@ def run_lab(candles: dict[str, list[Candle]], robot_id: str, settings: dict, cap
         "usual_settings": dict(usual.params),
         "periods": periods,
         "verdict": verdict(periods),
+        "luck_single": luck_single[0],
         "warning": WARNING,
     }
+
+
+def count_tries(result: dict, tried: dict) -> dict:
+    """Add the honest count: how many settings were tried on these prices, and the luck figure for
+    keeping the best of them. ``tried`` maps each settings tuple tried so far to its whole-replay return."""
+    key = tuple(sorted(result["settings"].items()))
+    tried[key] = result["periods"][0]["yours"]["return_pct"]
+    tries, mine = len(tried), tried[key]
+    best = mine >= max(tried.values())
+    p = result.get("luck_single")
+    result["tries"] = tries
+    if p is None:
+        return result
+    adjusted = best_of(p, tries)
+    result["luck_pct"] = round(adjusted * 100, 1)
+    lead = f"Best of {tries} tries" if best else f"One of {tries} tries"
+    if tries == 1:
+        lead = "One try"
+    if mine <= 0:
+        result["luck_text"] = f"{lead} on these prices. They lost money, so there is no edge here to tell apart from luck."
+        return result
+    chance = f"a robot with no edge would make money like this about {adjusted * 100:.0f}% of the time"
+    if adjusted >= 0.05:
+        tail = "so this could easily be luck."
+    else:
+        tail = "so luck alone is unlikely, though the two halves and the live fund matter more."
+    result["luck_text"] = f"{lead} on these prices: {chance}, {tail}"
+    return result
 
 
 def verdict(periods: list[dict]) -> str:
