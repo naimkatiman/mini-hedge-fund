@@ -78,9 +78,9 @@ Within about 10 seconds:
    buying and holding, so you have a result straight away.
 3. **A live paper fund** with $10,000 that keeps trading forward, checking prices every minute.
    This is the honest test: does the replay hold up on prices it has never seen?
-4. **Strategy cards** with profit or loss, win rate, number of trades, the worst fall, and the replay
+4. **A strategy table** with profit or loss, win rate, number of trades, the worst fall, and the replay
    result beside the live result.
-5. **Market cards** for BTC, ETH, SOL and GOLD: price, change over the last 24 hours (measured
+5. **A market table** for BTC, ETH, SOL and GOLD: price, change over the last 24 hours (measured
    from the candle 24 hours back, the same way for every source), a small chart, and what the robots made there.
 6. **Open positions, a trade list** with the reason for every trade (download as CSV), and an
    activity feed.
@@ -215,7 +215,7 @@ All feeds are public and need no key or account.
 | Gold (PAXG) | Kraken PAX Gold | none | Swissquote XAU/USD spot shown beside it as a reference only ("market closed" at weekends, "unavailable" if the feed fails) |
 | Gold (XAU/USD), optional | Twelve Data | none | Only if you set `TWELVE_DATA_API_KEY` (free key); replaces the PAXG price. The daily robots still decide on PAXG's daily candles |
 
-Each card on the dashboard shows which source is active. If a feed is down, the dashboard says so;
+Each market on the dashboard shows which source is active. If a feed is down, the dashboard says so;
 prices are never invented. A price more than 30 minutes old (for example a cached Coinbase page)
 is shown as stale and is never traded on.
 
