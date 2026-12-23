@@ -47,7 +47,7 @@
   <section class="stage" id="stage" data-shot="chart" aria-labelledby="ov-h">
     <div class="views" role="group" aria-label="Which result to show">
       <button type="button" id="view-replay" aria-pressed="true">Replay</button>
-      <button type="button" id="view-live" aria-pressed="false">Live paper fund</button>
+      <button type="button" id="view-live" aria-pressed="false" disabled>Live paper fund</button>
     </div>
     <div class="hero flat" id="hero" data-shot="hero">
       <div class="h-ans">
@@ -94,10 +94,10 @@
       </div>
     </div>
     <div class="tools">
-      <button type="button" class="btn" id="pairs-btn" aria-expanded="false" aria-controls="pairs">
+      <button type="button" class="btn" id="pairs-btn" disabled aria-expanded="false" aria-controls="pairs">
         <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 13.5v-11h11zM2.5 6.2h7.3M6.2 2.5v7.3"/></svg><span>Any two dates</span>
       </button>
-      <button type="button" class="btn" id="play" title="Draw the period from its start">
+      <button type="button" class="btn" id="play" disabled title="Draw the period from its start">
         <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 2.8v10.4L13 8z"></path></svg><span>Play from the start</span>
       </button>
     </div>
