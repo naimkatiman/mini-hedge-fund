@@ -33,6 +33,16 @@ class ExportTest(unittest.TestCase):
             self.assertTrue((Path(out) / ".nojekyll").exists())
             self.assertTrue((Path(out) / "trades.csv").read_text(encoding="utf-8-sig").startswith("id,time,strategy"))
 
+    def test_a_published_quote_is_recorded_not_live(self):
+        """Regression: "stale" is fixed when the site is exported, so prices days old were still called Live."""
+        with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as out:
+            engine = make_demo_engine(tmp, now=NOW)
+            export_site(engine.snapshot(), engine.all_trades(), Path(out), now=NOW)
+            script = (Path(out) / "static" / "app.js").read_text(encoding="utf-8")
+        quote = script.split("function quoteStatus(", 1)[1].split("\n}", 1)[0]
+        self.assertIn('STATIC ? "Recorded" : "Live"', quote)
+        self.assertEqual(quote.count('"Live"'), 1)  # never without asking whether the page is an export
+
     def test_headline_and_badge(self):
         state = {"mode": "live", "status": {"last_update": "2026-12-20T00:00:00Z"},
                  "account": {"inception": "2026-12-08T00:00:00Z", "return_pct": 3.0, "benchmark_return_pct": 1.8,

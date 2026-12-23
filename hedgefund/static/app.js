@@ -995,7 +995,7 @@ function quoteStatus(mk) {
   if (mk.error && mk.stale) return row("err", "Fetch failed", esc(src) + (when ? ", last quote " + when : "")) + '<small class="why">' + esc(mk.error) + "</small>" + warm;
   if (mk.stale && !isNum(mk.price)) return row("late", "Waiting", esc(src) + ", no quote yet") + warm;
   if (mk.stale) return row("late", "Stale", esc(src) + (when ? ", last quote " + when : ", no quote yet")) + warm;
-  return row(mk.source === "demo" ? "demo" : "ok", mk.source === "demo" ? "Demo price" : "Live", (mk.source === "demo" ? "Synthetic" : esc(src)) + (when ? ", " + when : "")) + (mk.error ? '<small class="why">Candles unavailable: ' + esc(mk.error) + "</small>" : "") + warm;
+  return row(mk.source === "demo" ? "demo" : "ok", mk.source === "demo" ? "Demo price" : STATIC ? "Recorded" : "Live", (mk.source === "demo" ? "Synthetic" : esc(src)) + (when ? ", " + when : "")) + (mk.error ? '<small class="why">Candles unavailable: ' + esc(mk.error) + "</small>" : "") + warm;
 }
 /** The gold spot reference: shown beside the traded price, never traded. */
 function referenceLine(ref) {
