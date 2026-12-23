@@ -25,7 +25,7 @@ PAGE_FILES = ("index.html", "app.js", "scene.js", "app.css")
 
 STATE_KEYS = {
     "version", "mode", "status", "account", "strategies", "markets", "positions",
-    "trades", "equity_curve", "backtest", "robustness", "events",
+    "trades", "equity_curve", "backtest", "robustness", "watch", "events",
 }
 
 
@@ -167,6 +167,7 @@ def make_state(now=None, live_points=240, with_trades=True, mode="live", status=
                      "verdict": "Over the last 7 days the fund returned {:+.2f}% vs buy-and-hold {:+.2f}%.".format(
                          ret(fund_replay[-1]), ret(bench_replay[-1]))},
         "robustness": fake_robustness(),
+        "watch": [],
         "events": events,
     }
 

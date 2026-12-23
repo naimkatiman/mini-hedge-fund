@@ -117,6 +117,15 @@ class Strategy:
         """Share of the slot's money to put into a new position, 0 to 1. The rest stays in cash."""
         return 1.0
 
+    def watch(self, candles: list[Candle], position, lookback: int) -> dict | None:
+        """What would make this robot trade on the next candle, as a price level, or None.
+
+        ``candles`` are every closed candle the fund holds; the next decision sees the newest
+        ``lookback`` of them plus the next one. Returns {"side", "level", "text"}, where the robot
+        acts if the next close is above (buy) or below (sell) ``level``; ``level`` is None when
+        no single close can trigger it (``text`` says why)."""
+        return None
+
     def indicators(self, candles: list[Candle]) -> dict:
         """Current indicator values for the dashboard (None while warming up)."""
         return {}
@@ -163,6 +172,30 @@ class TrendFollowing(Strategy):
             return Signal("sell", f"trailing stop: {format_price(close)} is more than {multiple:g}x ATR "
                                   f"below the highest close since entry ({format_price(high)})")
         return None
+
+    def watch(self, candles, position, lookback):
+        """The close that would make the averages cross. Both averages move linearly with the next
+        close, so it can be solved for exactly on the same window the next decision will use."""
+        history = candles[-(lookback - 1):]  # tomorrow's window drops the oldest of today's
+        if len(history) + 1 < self.warmup:
+            return None
+        fast, slow = self._averages(history)
+        f_prev, s_prev = fast[-1], slow[-1]
+        a_f, a_s = 2 / (self.params["fast"] + 1), 2 / (self.params["slow"] + 1)
+        cross = (s_prev * (1 - a_s) - f_prev * (1 - a_f)) / (a_f - a_s)  # fast == slow at this close
+        f, s, unit = self.params["fast"], self.params["slow"], "day" if self.timeframe >= DAY else "candle"
+        if not position:
+            if f_prev - s_prev > 0:
+                return {"side": "buy", "level": None,
+                        "text": f"waits for a fresh cross: its {f}-{unit} average is already above its {s}-{unit} one"}
+            return {"side": "buy", "level": cross, "text": f"buys on a close above ${format_price(cross)}, "
+                                                           f"where its {f}- and {s}-{unit} averages would cross"}
+        level, why = cross, f"where its {f}-{unit} average would drop under the {s}-{unit} one"
+        high, multiple = getattr(position, "high_since_entry", None), self.params["atr_stop"]
+        average_range = atr(candles, self.params["atr_period"])
+        if multiple and high and average_range and high - multiple * average_range > level:
+            level, why = high - multiple * average_range, f"about {multiple:g} average ranges under its best close"
+        return {"side": "sell", "level": level, "text": f"sells on a close below ${format_price(level)}, {why}"}
 
     def indicators(self, candles):
         fast, slow = self._averages(candles)
@@ -252,6 +285,18 @@ class DailyBreakout(VolatilitySized):
             return Signal("sell", f"closed at {format_price(close)}, below its {self.params['low_days']}-day low "
                                   f"({format_price(low)})")
         return None
+
+    def watch(self, candles, position, lookback):
+        if len(candles) + 1 < self.warmup:
+            return None
+        closes = [candle.c for candle in candles]
+        if not position:
+            high = max(closes[-self.params["high_days"]:])
+            return {"side": "buy", "level": high,
+                    "text": f"buys on a close above ${format_price(high)}, its highest close of {self.params['high_days']} days"}
+        low = min(closes[-self.params["low_days"]:])
+        return {"side": "sell", "level": low,
+                "text": f"sells on a close below ${format_price(low)}, its lowest close of {self.params['low_days']} days"}
 
     def indicators(self, candles):
         if len(candles) < self.warmup:

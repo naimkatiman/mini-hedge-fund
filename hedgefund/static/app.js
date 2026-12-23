@@ -1273,6 +1273,23 @@ function renderStrategies() {
     if (popEl._html !== pop) { popEl.innerHTML = pop; popEl._html = pop; }
   });
 }
+// ---------- what the robots are waiting for ----------
+function renderWatch() {
+  const rows = (ui.data && ui.data.watch) || [];
+  $("watch").hidden = !rows.length;
+  if (!rows.length) return;
+  const closest = rows.find((r) => isNum(r.distance_pct));
+  setHeading("watch-h", closest ? "Closest: " + coinName(closest.symbol) + ", " + fmtNum(Math.abs(closest.distance_pct), 1, 1) + "% from a paper " + closest.side : "What the robots are waiting for");
+  setHtml($("watch-list"), rows.map((r) => {
+    const away = isNum(r.distance_pct) ? fmtNum(Math.abs(r.distance_pct), 1, 1) + "% away" : "no level yet";
+    const near = isNum(r.distance_pct) && Math.abs(r.distance_pct) <= 1;
+    return '<li class="wl-i' + (near ? " near" : "") + '"><span class="wl-t">' + esc(r.text) + '</span><span class="wl-d num ' + (r.side === "buy" ? "up" : "down") + '">' + esc(away) + "</span></li>";
+  }).join(""));
+  const next = rows.find((r) => r.decides_at);
+  setHtml($("watch-foot"), esc("Paper robots only. These lines are the robots' own rules, not advice." +
+    (next ? " They decide at the next daily close, " + fullTime(next.decides_at) + "." : "")));
+}
+
 // ---------- does it hold up? (the long replays) ----------
 const CANDLE_WORDS = { "15m": "15-minute candles", "1h": "hourly candles", "4h": "4-hour candles", "1d": "daily candles" };
 /** Fund (teal) against buy-and-hold (grey) over one period, both from the same start. */
@@ -2013,7 +2030,7 @@ function onState(d) {
   // warm the icon cache only after the first state: the stream and the scene must not queue behind images
   if (!ui.preloaded) { ui.preloaded = true; setTimeout(preloadIcons, 0); }
   chooseDefaultView();
-  const sections = [renderHeader, renderBanners, renderHero, renderStrategies, renderHoldsUp, renderMarkets, renderActivity, renderFooter];
+  const sections = [renderHeader, renderBanners, renderHero, renderStrategies, renderWatch, renderHoldsUp, renderMarkets, renderActivity, renderFooter];
   sections.forEach((fn) => { try { fn(); } catch (err) { console.error(fn.name, err); } });
 }
 function setConn(conn) {

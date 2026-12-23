@@ -622,6 +622,7 @@ class Engine:
                 "day_change_pct": self._day_change(now, equity),
             },
             "strategies": [self._strategy_state(strategy) for strategy in self.strategies],
+            "watch": self._watch_state(),
             "markets": [self._market_state(symbol, now) for symbol in self.symbols],
             "positions": [self._position_state(position) for position in portfolio.positions.values()],
             "trades": [trade.to_dict() for trade in reversed(portfolio.trades[-STATE_TRADES:])],
@@ -673,6 +674,33 @@ class Engine:
                     self._log(self._clock(), "warning", f"Long replays failed: {describe_error(exc)}")
             self._long_wake.wait(REFRESH_SECONDS if ok else RETRY_SECONDS)
             self._long_wake.clear()
+
+    def _watch_state(self) -> list[dict]:
+        """What each paper robot is waiting for on each market, closest first."""
+        rows = []
+        for strategy in self.strategies:
+            for symbol in self.symbols:
+                candles = self._candles_for(symbol, strategy.timeframe)
+                position = self.portfolio.position(strategy.id, symbol)
+                try:
+                    watch = strategy.watch(candles, position, LOOKBACK)
+                except Exception:  # a custom strategy's bug only costs its line
+                    continue
+                if not watch:
+                    continue
+                quote = self._quotes.get(symbol)
+                now_price = quote.price if quote else (candles[-1].c if candles else None)
+                level = watch.get("level")
+                distance = None
+                if level and now_price:
+                    distance = round((level / now_price - 1) * 100, 2)
+                decides = (candles[-1].t + 2 * strategy.timeframe) if candles else None
+                rows.append({"strategy": strategy.id, "name": strategy.name, "symbol": symbol,
+                             "side": watch["side"], "level": _round_indicator(level), "distance_pct": distance,
+                             "price": _round_indicator(now_price), "decides_at": iso(decides),
+                             "text": f"Paper robot {strategy.name}, {'Gold' if symbol == 'GOLD' else symbol}: "
+                                     f"{watch['text']}."})
+        return sorted(rows, key=lambda r: (r["distance_pct"] is None, abs(r["distance_pct"] or 0)))
 
     def _sharpe(self) -> float | None:
         value = sharpe_ratio([(t, eq) for t, eq, _ in self._series])
