@@ -270,6 +270,7 @@ main { display: block; outline: none; }
 .lab-luck { max-width: 68ch; margin-top: 10px; padding-left: 14px; border-left: 3px solid var(--line-2); } .lab-luck.warn { border-color: currentColor; font-weight: 500; }
 .lab-used { margin: 16px 0 6px; font-weight: 600; }
 .lab-t b { font-size: 18px; } .lab-t td { white-space: nowrap; } .lab-t td, .lab-t th { vertical-align: middle; } .lab-t .lp-c { width: 27%; } .lab-t tbody th { width: 21%; } .lab-t th b { white-space: nowrap; } .nw { white-space: nowrap; }
+.lab-t .wf::before { content: ", "; }
 .lab-t small.up { color: var(--up); } .lab-t small.down { color: var(--down); }
 .lab-out .foot { margin-bottom: 0; color: var(--text); }
 
@@ -367,6 +368,7 @@ dialog::backdrop { background: rgba(8, 20, 20, 0.45); }
   .hero { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 16px 32px; }
   .h-num { font-size: 84px; }
   .robots tbody th { width: 34%; } .rb { width: 88px; }
+  .try-b { grid-template-columns: 290px minmax(0, 1fr); gap: 24px 32px; } .lab-t .wf { display: block; } .lab-t .wf::before { content: none; }
   .pairs { grid-template-columns: minmax(0, 1fr) 290px; gap: 16px 24px; }
   .st-bar button { padding: 0 10px; } #chips-l { display: none; }
 }

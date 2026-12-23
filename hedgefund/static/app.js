@@ -888,7 +888,7 @@ function labCell(name, row, hold) {
   if (!row) return '<td role="cell" data-l="' + name + '">\u2013</td>';
   const gap = row.return_pct - hold, fall = "worst fall " + signedPct(row.max_drawdown_pct);
   return '<td role="cell" data-l="' + name + '" title="' + esc(row.trades + " trades, " + fall) + '"><b>' + esc(signedPct(row.return_pct)) + '</b><small class="' + (gap > 0 ? "up" : "down") + '">' +
-    esc(fmtNum(Math.abs(gap), 1, 1)) + (gap > 0 ? " pts ahead" : " pts behind") + "</small><small>" + esc(row.trades + " trades") + '<span class="wf">, ' + esc(fall) + "</span></small></td>";
+    esc(fmtNum(Math.abs(gap), 1, 1)) + (gap > 0 ? " pts ahead" : " pts behind") + "</small><small>" + esc(row.trades + " trades") + '<span class="wf">' + esc(fall) + "</span></small></td>";
 }
 /** Yours, the usual settings and holding for one period, on the scale all three periods share. */
 function labPlot(p, lo, hi) {
@@ -921,7 +921,7 @@ async function runLab(e) {
     if (!res.ok) throw new Error(body.error || "HTTP " + res.status);
     renderLab(body);
   } catch (err) {
-    setHtml($("lab-out"), '<p class="lab-idle error">' + esc(sentence("Couldn't replay: " + (err && err.message ? err.message : "the fund did not answer"))) + "</p>");
+    setHtml($("lab-out"), '<p class="lab-idle error">' + esc(sentence("Couldn't replay: " + (err && err.message && !(err instanceof TypeError) ? err.message : "the fund did not answer"))) + "</p>");
   } finally {
     lab.busy = false;
     $("lab-run").disabled = false;
