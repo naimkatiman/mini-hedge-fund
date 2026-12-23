@@ -93,7 +93,7 @@ def verdict(fund_return: float, benchmark_return: float, seconds: float) -> str:
 
 def run_backtest(candles_by_symbol: dict[str, list[Candle]], strategies: list[Strategy], capital: float,
                  fee: float = TAKER_FEE, slippage: float = SLIPPAGE, bars: int = BACKTEST_BARS,
-                 timeframe: int = TIMEFRAME, label: str = "15m") -> dict | None:
+                 timeframe: int = TIMEFRAME, label: str = "15m", keep_curves: bool = False) -> dict | None:
     """Replay the last ``bars`` candle times. Earlier candles serve as warm-up history.
 
     The first replayed bar gets at least 3x the longest strategy warm-up of history (153 candles
@@ -151,7 +151,9 @@ def run_backtest(candles_by_symbol: dict[str, list[Candle]], strategies: list[St
             "max_drawdown_pct": round(max_drawdown_pct(sleeve_curves[strategy.id]), 2),
         })
     start, end = times[0], times[-1] + timeframe
+    extra = {"sleeve_curves": {sid: list(values) for sid, values in sleeve_curves.items()}} if keep_curves else {}
     return {
+        **extra,
         "from": iso(start),
         "to": iso(end),
         "bars": len(times),

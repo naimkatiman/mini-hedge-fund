@@ -1395,6 +1395,7 @@ function renderLab(r) {
     esc(p.span) + "</small></span>" + labCell(p.yours, p.hold_return_pct) + labCell(p.usual, p.hold_return_pct) +
     '<span role="cell" class="hu-c"><b class="' + direction(p.hold_return_pct, 2) + '">' + esc(signedPct(p.hold_return_pct)) + "</b></span></div>").join("");
   setHtml($("lab-out"), '<p class="lab-verdict">' + esc(r.verdict) + "</p>" +
+    (r.luck_text ? '<p class="lab-luck ' + (r.luck_pct >= 5 ? "warn" : "") + '">' + esc(r.luck_text) + "</p>" : "") +
     '<div class="hu-grid lab-grid" role="table" aria-label="Your settings against the usual ones">' + head + rows + "</div>" +
     '<p class="hu-foot muted">' + esc(r.warning) + "</p>");
 }

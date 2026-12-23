@@ -148,7 +148,10 @@ your paper fund.
 Under the table, **Try your own settings** replays a daily robot with your rules (say a 10-day and
 30-day average instead of 20 and 50) beside its usual ones and holding, on the same days, fees
 and slippage. It also splits the replay in half: settings that win in only one half were most
-likely fitted to those prices. Nothing you try touches the paper fund.
+likely fitted to those prices. It also counts the settings you have tried on the same prices
+and gives the luck figure for keeping the best of them: "Best of 14 tries on these prices: a robot
+with no edge would make money like this about 38% of the time, so this could easily be luck."
+Nothing you try touches the paper fund.
 
 The same replay is at `http://127.0.0.1:8765/api/lab?robot=trend1d&fast=10&slow=30` while the
 fund is running; `/api/lab` on its own lists every setting and its limits.
