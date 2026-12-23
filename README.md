@@ -46,6 +46,9 @@ Nothing else.
    git clone https://github.com/naimkatiman/mini-hedge-fund
    cd mini-hedge-fund
    ```
+   **No terminal?** Double-click **`start.bat`** (Windows) or **`start.command`** (Mac) in that
+   folder and skip to step 4. The first time on a Mac, right-click `start.command`, choose
+   **Open**, then **Open** again.
 2. Open a terminal **inside that folder** (the one that contains `fund.py`):
    - **Windows:** open the folder in File Explorer, click the address bar, type `cmd` and press
      Enter.
@@ -63,6 +66,9 @@ Nothing else.
 
 The rest of this page writes `python fund.py`; type `py` (Windows) or `python3` (macOS / Linux)
 instead of `python` if that is what worked for you in step 3.
+
+**Something not working?** Run `python fund.py --doctor`. It checks Python, the data folder, the
+port, your computer's clock and every price source, and says in plain words what to fix.
 
 No internet? Run `python fund.py --demo` to try it on made-up prices (clearly labelled **DEMO**).
 The demo keeps its own fund in `data/demo`, so it never touches your real one.
@@ -238,6 +244,7 @@ is shown as stale and is never traded on.
 | `--no-browser` | off | Do not open the browser automatically. |
 | `--data-dir` | `./data` (`./data/demo` with `--demo`) | Folder where the fund is saved. |
 | `--export DIR` | off | Do one price check, then write the dashboard to `DIR` as static files (see "Publish a public track record"). |
+| `--doctor` | off | Check everything a first run needs (Python, folder, port, clock, each price source) and exit. Changes nothing. |
 | `--notify-test` | off | Send one test trade alert to the Telegram chat or webhook you set up, then exit. |
 | `--card FILE` | off | With `--long-replay`: also save the result as a picture (SVG). |
 | `--long-replay` | off | Replay both strategies on 15-minute, hourly, 4-hour and daily candles, print the table and exit. Touches no fund. |

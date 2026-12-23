@@ -347,6 +347,9 @@ def main(argv=None, prog: str = "mini-hedge-fund") -> int:
         except (AttributeError, ValueError):
             pass
     config = parse_args(argv, prog=prog)
+    if config.doctor:
+        from .doctor import run_doctor
+        return run_doctor(config)
     if config.notify_test:
         return run_notify_test()
     if config.long_replay:  # reads prices only: no fund, no lock, no server

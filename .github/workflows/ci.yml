@@ -38,6 +38,20 @@ jobs:
           python fund.py --demo --export ./tmpsite --data-dir ./tmpdata-export --no-browser
           python -c "import pathlib, sys; sys.exit(0 if (pathlib.Path('tmpsite') / 'static' / 'app.js').is_file() else 1)"
 
+      - name: Double-click start file (Windows)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: echo.| start.bat --once --demo --no-browser --data-dir tmpdata-start
+
+      - name: Double-click start file (macOS / Linux)
+        if: runner.os != 'Windows'
+        run: |
+          printf '\n' | ./start.command --once --demo --no-browser --data-dir tmpdata-start
+          printf '\n' | ./start.sh --once --demo --no-browser --data-dir tmpdata-start2
+
+      - name: Check-up in demo mode
+        run: python fund.py --doctor --demo --data-dir ./tmpdata-doctor
+
       - name: Installed package smoke run
         run: |
           python -m pip install .
@@ -55,6 +69,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Check-up on live feeds (every source, the clock)
+        run: python fund.py --doctor --data-dir ./tmpdata-live
       - name: One live price check
         run: python fund.py --once --no-browser --data-dir ./tmpdata-live
       - name: Long replay on real candles
