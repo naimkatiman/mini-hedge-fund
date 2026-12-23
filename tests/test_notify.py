@@ -94,6 +94,21 @@ class NotifierTest(unittest.TestCase):
         self.assertEqual(errors, ["Trade alert to Telegram failed: HTTP 401"])
         self.assertNotIn("SECRET", " ".join(errors))
 
+    def test_near_level_heads_up_once_per_decision(self):
+        post = Recorder()
+        notifier, _ = self.make(post)
+        row = {"strategy": "breakout1d", "symbol": "BTC", "side": "buy", "decides_at": "2026-12-24T00:00:00Z",
+               "distance_pct": 0.6, "text": "Paper robot Daily Breakout, BTC: buys on a close above $97,410."}
+        far = dict(row, symbol="ETH", distance_pct=4.0)
+        for _ in range(3):
+            notifier.observe(dict(state(), watch=[row, far]))
+        notifier.observe(dict(state(), watch=[dict(row, decides_at="2026-12-25T00:00:00Z")]))
+        notifier.flush()
+        texts = [payload["text"] for _, payload in post.sent]
+        self.assertEqual(len(texts), 2)  # once for each daily decision, never for the far one
+        self.assertIn("0.6% from that level now", texts[0])
+        self.assertTrue(texts[0].startswith("Paper robot"))
+
     def test_webhook_payload_suits_discord_and_slack(self):
         post = Recorder()
         notifier = Notifier(webhook_url="https://hooks.example.invalid/x", post=post)

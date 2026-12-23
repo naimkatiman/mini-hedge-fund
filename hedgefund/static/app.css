@@ -906,3 +906,9 @@ dialog::backdrop { background: rgba(5, 7, 8, 0.55); backdrop-filter: blur(3px); 
 .lab-out { margin-top: 14px; }
 .lab-verdict { margin: 0 0 10px; font-size: 15px; line-height: 1.45; max-width: 62ch; }
 .lab-grid .hu-row { grid-template-columns: minmax(130px, 1.2fr) repeat(3, minmax(90px, 1fr)); min-width: 420px; }
+/* what the robots are waiting for: one line per robot and market, closest first */
+.wl { list-style: none; margin: 0; padding: 0; }
+.wl-i { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 11px 0; border-top: 1px solid var(--line); font-size: 15px; line-height: 1.45; }
+.wl-i:first-child { border-top: 0; padding-top: 0; }
+.wl-i.near .wl-t { font-weight: 600; }
+.wl-d { flex: none; font-size: var(--fs-s); font-weight: 650; white-space: nowrap; }

@@ -97,6 +97,19 @@ The terminal also prints one line per price check:
 12:01:00  equity $10,231.40 (+2.31%)  BTC 47,215  ETH 1,562  SOL 57.9  GOLD 3,658  | 1 trade: trend1d BUY 0.021 BTC @ 47,215
 ```
 
+## What the robots are waiting for
+
+The daily robots trade rarely, so the dashboard says what each one is waiting for, in its own
+rule and with the exact price, closest first:
+
+```
+Paper robot Daily Breakout, BTC: buys on a close above $97,410, its highest close of 55 days.   3.1% away
+```
+
+That is the robot's rule, not advice. A test replays every day and checks that each trade was
+named, at that exact level, the day before. With trade alerts on, you also get one message when a
+level comes within 1% of the price.
+
 ## Does it hold up? (long replays)
 
 The fund trades once a day. The dashboard also replays both strategies on faster candles: about

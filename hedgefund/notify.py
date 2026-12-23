@@ -25,7 +25,8 @@ from . import __version__
 TELEGRAM_URL = "https://api.telegram.org/bot{token}/sendMessage"
 SEND_TIMEOUT = 10
 QUEUE_SIZE = 50
-OUTAGE_POLLS = 5  # an outage is announced after this many failed price checks in a row
+OUTAGE_POLLS = 5
+NEAR_PCT = 1.0  # a heads-up when a paper robot's trigger level is this close to the price  # an outage is announced after this many failed price checks in a row
 
 
 def _money(value: float) -> str:
@@ -51,6 +52,12 @@ def trade_message(trade: dict, state: dict) -> str:
     return (f"{line}.\nWhy: {trade.get('reason') or 'its rule fired'}.\n"
             f"{tag}: {_money(account['equity'])} ({account['return_pct']:+.2f}%), "
             f"{gap:+.2f} points against buy-and-hold.")
+
+
+def near_message(row: dict) -> str:
+    """A heads-up that a paper robot is close to its rule: the rule itself, never a suggestion."""
+    away = abs(row["distance_pct"])
+    return f"{row['text']} The price is {away:.1f}% from that level now. The robot decides at the next daily close."
 
 
 def outage_message(state: dict) -> str:
@@ -102,6 +109,7 @@ class Notifier:
         self._last_trade_id: int | None = None
         self._failures_seen = 0
         self._in_outage = False
+        self._near_sent: set[tuple] = set()  # (robot, market, side, decision time) already announced
 
     @property
     def enabled(self) -> bool:
@@ -124,6 +132,12 @@ class Notifier:
             for trade in sorted((t for t in state["trades"] if t["id"] > self._last_trade_id), key=lambda t: t["id"]):
                 self.send(trade_message(trade, state))
             self._last_trade_id = newest
+        for row in state.get("watch") or []:
+            distance = row.get("distance_pct")
+            key = (row["strategy"], row["symbol"], row["side"], row.get("decides_at"))
+            if distance is not None and abs(distance) <= NEAR_PCT and key not in self._near_sent:
+                self._near_sent.add(key)
+                self.send(near_message(row))
         failures = state["status"].get("consecutive_failures", 0)
         if failures >= OUTAGE_POLLS and not self._in_outage and state["status"].get("state") == "error":
             self._in_outage = True
