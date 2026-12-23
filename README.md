@@ -193,7 +193,8 @@ python fund.py --export site
 ```
 
 That does one price check and writes the dashboard into the `site` folder as plain files
-(`index.html`, `state.json`, `trades.csv`, a `badge.svg` for your README, `share-card.svg` and `summary.json`).
+(`index.html`, `state.json`, `trades.csv`, a `badge.svg` for your README, `share-card.svg`, `summary.json`
+and `ledger.jsonl`, the day-by-day record).
 Any static host can serve it, and nothing on the published page can change the fund.
 
 To have GitHub run it for you every 30 minutes, for free, on your fork:
@@ -203,7 +204,29 @@ To have GitHub run it for you every 30 minutes, for free, on your fork:
 3. **Actions > Public track record > Run workflow** to start it now.
 
 The fund is saved on a branch called `track-record-data` (replaced on every run, so it stays
-small). The page says plainly that it is a published paper fund. For trade alerts from it, add
+small). The page says plainly that it is a published paper fund.
+
+### A record that is hard to rewrite
+
+A public track record is only worth something if old days can't be quietly improved. Every run
+writes `ledger.jsonl`: one line per UTC day with that day's trades, the fund's value and the
+fingerprint (SHA-256) of the day before. Change one old trade and every later day stops
+matching. Anyone can check a published record:
+
+```
+python fund.py --verify ledger.jsonl
+```
+
+It prints `OK` or names the first day that no longer fits. Run `python fund.py --verify` on your
+own machine to also check the record against the fund's saved trades.
+
+Be clear about what this does not prove: whoever owns the repository could rebuild the whole file
+from scratch. What an outsider can check is when each day first appeared. The workflow adds each
+day to the branch `track-record-ledger` as an ordinary commit and never force-pushes it, so the
+commit dates GitHub shows for that branch are the public timestamps. Today's line is rewritten
+until the day is over; earlier days are never touched. If the fund is reset, the record no longer
+matches it and the workflow stops publishing, so start a fresh record on purpose (delete the
+`track-record-ledger` branch) rather than by accident. For trade alerts from it, add
 `MHF_TELEGRAM_TOKEN` and `MHF_TELEGRAM_CHAT_ID` (or `MHF_WEBHOOK_URL`) as repository **secrets**.
 
 ## How the two strategies work
