@@ -290,7 +290,7 @@ function renderHero() {
     const outage = d.status && d.status.state === "error";
     const words = outage ? "Waiting for prices" : ui.view === "live" ? "Live history starts now" : "Replaying past prices";
     $("hero").className = "hero flat waiting";
-    setText($("ov-h"), ui.view === "live" ? "Live paper fund, fund against buy & hold" : "Fund against buy & hold");
+    setText($("ov-h"), ui.view === "live" ? "Live paper fund against buy & hold" : "Fund against buy & hold");
     setHtml($("h-num"), '<span class="wait">' + words + "</span>");
     setHtml($("h-verb"), ""); setHtml($("h-usd"), ""); setText($("h-note"), "");
     const why = outage ? "No prices yet, so the replay cannot run." : ui.view === "live" ? "The chart starts with the next price check." : "Replaying " + dataWord(d) + " past prices.";
@@ -320,7 +320,7 @@ function renderHero() {
   drawMain();
 }
 /** Which result the headline is about: the replay and the live fund can point in opposite directions. */
-const questionWords = (solo) => (ui.view === "live" ? "Live paper fund" : replayTag()) + ", " + (solo ? plainName(solo.s) : "fund") + " against buy & hold";
+const questionWords = (solo) => (ui.view === "live" ? (solo ? "Live, " + plainName(solo.s) : "Live paper fund") : replayTag() + ", " + (solo ? plainName(solo.s) : "fund")) + " against buy & hold";
 const replayTag = () => (replayReady(ui.data) ? replaySpan(ui.data.backtest).replace(/ (\w+?)s?$/, "-$1") + " replay" : "Replay");
 /** The headline: the whole period's result, for the fund or for one robot on its own. */
 function renderAnswer() {

@@ -297,6 +297,7 @@ dialog::backdrop { background: rgba(8, 20, 20, 0.45); }
 }
 @media (max-width: 900px) {
   .st-bar { gap: 8px; } .st-bar .spacer { display: none; } .st-bar .seg button { padding: 0 9px; } #pairs-btn { margin-left: auto; }
+  .st-bar .chips { flex-wrap: wrap; } .st-bar .chips button { white-space: normal; } #pairs-btn svg { display: none; }
   .topbar .wrap { gap: 10px; } .nav { margin-left: 0; } .nav a { padding: 0 7px; }
   .h-num { font-size: 60px; }
   .mini-verdict { display: none; }
@@ -323,7 +324,7 @@ dialog::backdrop { background: rgba(8, 20, 20, 0.45); }
   body { padding-bottom: calc(60px + env(safe-area-inset-bottom)); }
   .wrap { padding: 0 16px; }
   .topbar .wrap { height: 52px; gap: 12px; }
-  .bname { font-size: 17px; } #pairs-btn svg { display: none; } .st-bar .btn { min-width: 44px; padding: 0 9px; gap: 5px; } .brand svg { display: none; }
+  .bname { font-size: 17px; } .st-bar .btn { min-width: 44px; padding: 0 9px; gap: 5px; } .brand svg { display: none; }
   .nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; margin: 0; padding-bottom: env(safe-area-inset-bottom); background: var(--page); border-top: 1px solid var(--line-2); }
   .nav a { flex: 1; flex-direction: column; justify-content: center; gap: 2px; height: 59px; padding: 0; font-size: 12.5px; color: var(--text-2); border-bottom: 0; }
   .nav a:hover, .nav a[aria-current="true"] { color: var(--accent); }
@@ -336,9 +337,9 @@ dialog::backdrop { background: rgba(8, 20, 20, 0.45); }
   .sum th, .sum td { font-size: 16px; padding: 6px 0 6px 8px; }
   .h-note, .fresh { font-size: var(--s); margin-top: 6px; } .fresh { margin-top: 0; }
   .st-bar { padding: 10px 0; }
-  .st-bar .range { flex: 1; } .st-bar .range button { flex: 1; padding: 0 8px; }
-  .st-bar .chips { order: 3; width: 100%; } .st-bar .chips button { flex: 1 1 auto; padding: 4px 6px; font-size: 14px; line-height: 1.25; }
-  .st-bar .chips button span { display: block; } .st-bar .chips button { white-space: normal; min-width: 0; overflow-wrap: anywhere; }
+  .st-bar .range { flex: 1 1 0; } .st-bar .range button { flex: 1; padding: 0 8px; }
+  .st-bar .chips { order: 3; width: 100%; } .st-bar .chips button { flex: 1 1 88px; padding: 4px 6px; font-size: 14px; line-height: 1.25; }
+  .st-bar .chips button span { display: block; }
   .chart { height: 260px; }
   #chart-svg text { font-size: 13px; } #chart-svg text.v { font-size: 15px; }
   .readout { font-size: 13px; padding: 6px 10px; gap: 1px 10px; }
@@ -360,6 +361,7 @@ dialog::backdrop { background: rgba(8, 20, 20, 0.45); }
   footer { margin-top: 48px; } footer .wrap { align-items: flex-start; }
   .toast { bottom: 76px; width: max-content; }
 }
+@media (max-width: 380px) { #play svg { display: none; } }
 @media (max-height: 480px) and (min-width: 701px) {
   .topbar .wrap { height: 48px; } .hero { padding: 10px 0 8px; } .h-num { font-size: 52px; } .chart { height: 260px; }
 }
