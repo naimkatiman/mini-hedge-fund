@@ -307,6 +307,7 @@ function renderHero() {
     setText($("chart-empty"), why);
     $("readout").hidden = true;
     renderChips();
+    renderPairs(false);
     setHtml($("mini-verdict"), ""); $("mini-verdict").hidden = true;
     return;
   }
@@ -324,6 +325,7 @@ function renderHero() {
   renderChips();
   renderAnswer();
   renderMini();
+  renderPairs(true);
   drawMain();
 }
 /** The headline: the whole period's result, for the fund or for one robot on its own. */
@@ -447,6 +449,7 @@ function release() {
 }
 function setSolo(id) {
   release();
+  pairs.open = false; renderPairs(true);
   hero.solo = id || null;
   renderChips();
   if (hero.pts.length) { renderAnswer(); drawMain(); }
@@ -513,6 +516,68 @@ function tickTimes(t0, t1, max) {
     } else label = clockFmt.format(dt);
     return { t, label };
   });
+}
+
+// ---------- any two dates: the same comparison as a surface, one step away from the chart ----------
+const pairs = { open: false, view: null, model: null, key: null, i: 0, j: 1 };
+async function togglePairs() {
+  pairs.open = !pairs.open;
+  if (pairs.open && !pairs.view) {
+    try {
+      const mod = await import("./surface.js");
+      pairs.view = mod.createSurface($("pairs-canvas"), { font: "Barlow, 'Segoe UI', sans-serif", pct: signedPct, month: pairDate, onPick: (i, j) => setPair(i, j) });
+    } catch (err) { pairs.open = false; toast("Couldn't load the 3D view. The chart still has every figure."); }
+  }
+  if (pairs.open) { release(); hero.solo = null; }
+  renderHero();
+}
+const pairDate = (t) => (hero.pts[hero.pts.length - 1].t - hero.pts[0].t > 300 * 864e5 ? monthFmt : dateFmt).format(t);
+function renderPairs(ready) {
+  const can = ready && hero.pts.length >= 12, btn = $("pairs-btn"), open = pairs.open && can && !!pairs.view;
+  btn.disabled = !can;
+  btn.title = can ? "" : "Needs at least 12 recorded values";
+  btn.setAttribute("aria-expanded", String(open));
+  setHtml(btn.querySelector("span"), open ? '<span class="w">Back to the chart</span><span class="n">Chart</span>' : '<span class="w">Any two dates in </span>3D');
+  btn.setAttribute("aria-label", open ? "Back to the chart" : "Compare any two dates in 3D");
+  $("pairs").hidden = !open;
+  $("stage").classList.toggle("in-3d", open);
+  if (!open) return;
+  if (pairs.key !== hero.key) {
+    const n0 = pairs.model ? pairs.model.dates.length : 0, sameView = pairs.key && pairs.key.split("|")[0] === ui.view;
+    pairs.key = hero.key; pairs.model = pairs.view.setData(hero.pts, hero.base);
+    const n = pairs.model.dates.length, m = pairs.model;
+    $("pairs-from").max = n - 2; $("pairs-to").max = n - 1;
+    setText($("pairs-sum"), "The fund did better than holding in " + fmtNum(m.ahead, 0, 0) + " of " + fmtNum(m.pairs, 0, 0) + " pairs of dates (" + fmtNum((m.ahead / m.pairs) * 100, 0, 0) + "%), from " + n + " dates spread evenly over the period.");
+    if (!sameView || n0 !== n) { pairs.i = 0; pairs.j = n - 1; }
+  }
+  setPair(pairs.i, pairs.j);
+}
+function setPair(i, j) {
+  const m = pairs.model, a = m.dates[i], b = m.dates[j], gap = m.gap[i][j];
+  pairs.i = i; pairs.j = j;
+  $("pairs-from").value = i; $("pairs-to").value = j;
+  setText($("pairs-from-d"), momentWords(a.t)); setText($("pairs-to-d"), momentWords(b.t));
+  $("pairs-from").setAttribute("aria-valuetext", momentWords(a.t)); $("pairs-to").setAttribute("aria-valuetext", momentWords(b.t));
+  const f = (b.f / a.f - 1) * 100, h = (b.h / a.h - 1) * 100;
+  setHtml($("pairs-out"), '<dl class="num"><dt>Fund</dt><dd>' + delta(f, signedPct(f)) + "</dd><dt>Buy &amp; hold</dt><dd>" + delta(h, signedPct(h)) + "</dd><dt>Fund against hold</dt><dd>" + delta(gap, signedPct(gap)) + "</dd></dl>");
+  pairs.view.setPick(i, j);
+}
+function bindPairs() {
+  $("pairs-btn").addEventListener("click", togglePairs);
+  $("pairs-from").addEventListener("input", (e) => { const i = +e.target.value; setPair(i, Math.max(i + 1, pairs.j)); });
+  $("pairs-to").addEventListener("input", (e) => { const j = +e.target.value; setPair(Math.min(j - 1, pairs.i), j); });
+  $("pairs").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-turn]");
+    if (b) { if (+b.dataset.turn) pairs.view.turn(+b.dataset.turn, 0); else pairs.view.reset(); }
+  });
+  $("pairs-canvas").addEventListener("keydown", (e) => {
+    const t = { ArrowLeft: [-5, 0], ArrowRight: [5, 0], ArrowUp: [0, 5], ArrowDown: [0, -5] }[e.key];
+    if (t) { e.preventDefault(); pairs.view.turn(t[0], t[1]); }
+  });
+  const redraw = () => { if (pairs.open && pairs.view) pairs.view.draw(); };
+  new ResizeObserver(redraw).observe($("pairs-canvas"));
+  $("theme-btn").addEventListener("click", redraw);
+  matchMedia("(prefers-color-scheme: light)").addEventListener("change", redraw);
 }
 
 // ---------- the live paper fund: its own numbers, apart from the replay ----------
@@ -1227,6 +1292,7 @@ function bindTheme() {
 }
 
 bindHero();
+bindPairs();
 bindStrategies();
 bindMarkets();
 bindActivity();

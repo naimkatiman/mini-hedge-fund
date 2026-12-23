@@ -161,7 +161,19 @@ main { display: block; outline: none; }
 .readout { position: absolute; left: 0; top: 0; display: grid; grid-template-columns: auto auto auto; gap: 2px 14px; padding: 8px 12px; background: var(--page); border: 1px solid var(--line-2); border-radius: 4px; font-size: 14px; pointer-events: none; white-space: nowrap; }
 .readout .d { grid-column: 1 / -1; font-weight: 600; }
 .readout b, .readout .dl { text-align: right; font-weight: 500; }
-.hint { font-size: var(--s); color: var(--text-2); padding: 6px 0 0; }
+.hint { font-size: var(--s); color: var(--text-2); padding-top: 6px; }
+/* the 3D view takes the chart's place; the controls that only the chart has step aside */
+.in-3d .chart, .in-3d .hint, .in-3d #chips, .in-3d #play { display: none; }
+.in-3d #pairs-btn svg, #pairs-btn .n { display: none; }
+.pairs { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px 40px; align-items: start; }
+.pairs canvas { display: block; width: 100%; height: clamp(320px, calc(100vh - 440px), 500px); touch-action: pan-y; cursor: grab; }
+.pairs canvas:active { cursor: grabbing; }
+.pairs-side p { margin: 6px 0 12px; color: var(--text-2); font-size: 14px; }
+.pairs-side label { display: block; font-weight: 500; }
+.pairs-side output { float: right; font-weight: 400; }
+.pairs-side input { display: block; width: 100%; height: 32px; margin: 0; accent-color: var(--accent); }
+.pairs dl { display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; margin: 8px 0 16px; padding: 10px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.pairs dd { text-align: right; }
 
 /* ---------- sections ---------- */
 .sec { padding-top: 56px; }
@@ -280,10 +292,13 @@ dialog::backdrop { background: rgba(8, 20, 20, 0.45); }
   .hero { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 16px 32px; }
   .facts { grid-template-columns: repeat(4, auto); }
   .robots tbody th { width: 34%; } .rb { width: 88px; }
+  .pairs { grid-template-columns: minmax(0, 1fr) 290px; gap: 16px 24px; }
+  .st-bar { gap: 8px 12px; } .st-bar button { padding: 0 11px; } #play span { display: none; } #play { width: 44px; padding: 0; }
 }
 @media (max-width: 900px) {
+  #pairs-btn .w { display: none; } #pairs-btn .n { display: inline; }
+  .st-bar { gap: 8px; } .st-bar .spacer { display: none; } .st-bar .seg button { padding: 0 9px; } #pairs-btn { margin-left: auto; }
   .topbar .wrap { gap: 10px; } .nav { margin-left: 0; } .nav a { padding: 0 7px; }
-  #play span { display: none; } #play { width: 44px; padding: 0; }
   .h-num { font-size: 60px; }
   .mini-verdict { display: none; }
 }
@@ -301,7 +316,7 @@ dialog::backdrop { background: rgba(8, 20, 20, 0.45); }
   .log .why { grid-column: 1 / -1; font-size: 14px; } .log .why::before { display: none; }
 }
 @media (pointer: coarse) {
-  .btn, .link, .seg button { min-height: 44px; }
+  .btn, .link, .seg button { min-height: 44px; } .pairs-side input { height: 44px; }
 }
 @media (max-width: 700px) {
   :root { --xl: 20px; }
@@ -321,13 +336,14 @@ dialog::backdrop { background: rgba(8, 20, 20, 0.45); }
   .h-q { font-size: var(--m); } .h-num { font-size: 60px; margin: 2px 0 0 -2px; }
   .sum th, .sum td { font-size: 16px; padding: 6px 0 6px 8px; }
   .h-note, .fresh { font-size: var(--s); margin-top: 6px; } .fresh { margin-top: 0; }
-  .st-bar { gap: 8px; padding: 10px 0; } .st-bar .spacer { display: none; }
+  .st-bar { padding: 10px 0; }
   .st-bar .range { flex: 1; } .st-bar .range button { flex: 1; padding: 0 8px; }
   .st-bar .chips { order: 3; width: 100%; } .st-bar .chips button { flex: 1 1 auto; padding: 4px 6px; font-size: 14px; line-height: 1.25; }
   .st-bar .chips button span { display: block; }
   .chart { height: 260px; }
   #chart-svg text { font-size: 13px; } #chart-svg text.v { font-size: 15px; }
   .readout { font-size: 13px; padding: 6px 10px; gap: 1px 10px; }
+  .pairs { grid-template-columns: minmax(0, 1fr); } .pairs canvas { height: 300px; } .pairs .btns .btn { flex: 1; padding: 0 6px; }
   .sec { padding-top: 44px; }
   .facts { grid-template-columns: 1fr 1fr; gap: 12px 16px; }
   .t th, .t td { padding-left: 10px; }
