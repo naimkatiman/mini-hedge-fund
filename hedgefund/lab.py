@@ -144,6 +144,10 @@ def count_tries(result: dict, tried: dict) -> dict:
     lead = f"Best of {tries} tries" if best else f"One of {tries} tries"
     if tries == 1:
         lead = "One try"
+    if f"{abs(mine):.1f}" == "0.0":  # no trades, or a gain or loss too small to show
+        result["luck_text"] = (f"{lead} on these prices. They ended about where they started (0.0%), "
+                               "which is too little to tell apart from luck.")
+        return result
     if mine <= 0:
         result["luck_text"] = f"{lead} on these prices. They lost money, so there is no edge here to tell apart from luck."
         return result

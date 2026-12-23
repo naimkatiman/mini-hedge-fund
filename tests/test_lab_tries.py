@@ -33,6 +33,17 @@ class TriesTest(unittest.TestCase):
         self.assertEqual(other["tries"], 2)
         self.assertRegex(other["luck_text"], r"^(Best|One) of 2 tries on these prices")
 
+    def test_a_result_that_rounds_to_zero_is_not_called_a_loss_or_a_gain(self):
+        def said(mine):
+            result = {"settings": {"fast": 10}, "periods": [{"yours": {"return_pct": mine}}], "luck_single": 0.4}
+            return count_tries(result, {})["luck_text"]
+
+        for mine in (0.0, 0.04, -0.04):  # no trades at all, a tiny gain and a tiny loss
+            self.assertEqual(said(mine), "One try on these prices. They ended about where they started (0.0%), "
+                                         "which is too little to tell apart from luck.", mine)
+        self.assertIn("They lost money", said(-0.06))
+        self.assertIn("about 40% of the time", said(0.06))
+
     def test_best_of_twenty_on_random_prices_reads_as_luck(self):
         for seed in (3, 4):
             candles, tried, best = random_walk(seed), {}, None
