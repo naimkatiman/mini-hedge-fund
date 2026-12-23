@@ -18,7 +18,7 @@ from hedgefund.store import Store, StoreError
 from hedgefund.strategies import CLASSIC, STRATEGIES, TrendFollowing
 
 STATE_KEYS = {"version", "mode", "status", "account", "strategies", "markets", "positions",
-              "trades", "equity_curve", "backtest", "robustness", "events"}
+              "trades", "equity_curve", "backtest", "robustness", "watch", "events"}
 STATUS_KEYS = {"state", "message", "last_update", "last_good_update", "next_update", "poll_seconds",
                "consecutive_failures"}
 ACCOUNT_KEYS = {"starting_capital", "equity", "cash", "exposure_pct", "pnl", "return_pct", "fees_paid",

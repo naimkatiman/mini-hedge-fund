@@ -133,6 +133,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self._send_csv()
         elif path == "/api/share-card.svg":
             self._send_card()
+        elif path == "/api/lab":
+            self._send_lab()
         elif path == "/healthz":
             self._send_json({"ok": True})
         elif path == "/favicon.ico":
@@ -229,6 +231,20 @@ class DashboardHandler(BaseHTTPRequestHandler):
             "Cache-Control": "no-store",
             "X-Content-Type-Options": "nosniff",
         })
+
+    def _send_lab(self):
+        """GET /api/lab?robot=trend1d&fast=10&slow=40 (read-only); /api/lab alone lists the settings."""
+        from urllib.parse import parse_qsl
+        from .lab import LabError, settings_form
+        query = dict(parse_qsl(urlsplit(self.path).query, keep_blank_values=False))
+        robot = query.pop("robot", None)
+        if not robot:
+            self._send_json({"robots": settings_form()})
+            return
+        try:
+            self._send_json(self.server.engine.lab(robot, query))
+        except LabError as exc:
+            self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
 
     def _send_card(self):
         from .sharecard import share_card_svg  # imported lazily, like the CSV path's csv work

@@ -8,6 +8,7 @@ from support import T0, load_fixture
 
 from hedgefund import market
 from hedgefund.market import (
+    parse_binance_klines,
     CLOSE_MARGIN_SECONDS, DAY, DEMO_HISTORY_BARS, SYMBOLS, TIMEFRAME, DemoFeed, FeedError, MarketFeed,
     closed_candles, describe_error, parse_coinbase_candles, parse_kraken_ohlc, parse_kraken_ticker,
     parse_swissquote, parse_twelvedata, quote_from_candles,
@@ -137,6 +138,8 @@ class FakeHttp:
     def __init__(self):
         self.kraken_down = False
         self.ohlc_down = False
+        self.coinbase_down = False
+        self.binance_down = True  # off unless a test turns it on, so the Kraken/Coinbase tests stay as they were
         self.urls = []
 
     def __call__(self, url):
@@ -146,7 +149,13 @@ class FakeHttp:
                 raise FeedError("EGeneral:Too many requests")
             return load_fixture("kraken_ticker.json" if "Ticker" in url else "kraken_ohlc_xbtusd.json")
         if "coinbase" in url:
+            if self.coinbase_down:
+                raise FeedError("HTTP 503")
             return load_fixture("coinbase_candles_btc.json")
+        if "binance" in url:
+            if self.binance_down:
+                raise FeedError("can't connect")
+            return load_fixture("binance_klines_btc.json")
         if "swissquote" in url:
             return load_fixture("swissquote_xauusd.json")
         raise AssertionError(url)
@@ -227,6 +236,38 @@ class MarketFeedTest(unittest.TestCase):
         self.assertIn("Coinbase: stale data", errors["BTC"])
         with self.assertRaisesRegex(FeedError, "stale data"):
             self.feed.candles("BTC")
+
+    def test_binance_serves_at_once_when_kraken_and_coinbase_fail_then_steps_aside(self):
+        self.http.kraken_down = self.http.coinbase_down = True
+        self.http.binance_down = False
+        quotes, errors = self.feed.quotes(["BTC", "GOLD"])
+        self.assertEqual(errors, {})
+        self.assertEqual(set(quotes), {"BTC", "GOLD"})  # gold has no other backup
+        self.assertEqual((self.feed.source("BTC"), self.feed.source("GOLD")), ("binance", "binance"))
+        self.assertIn("using Binance prices", self.feed.drain_events()[0][1])
+        self.assertIn("symbol=PAXGUSDT", " ".join(self.http.urls))
+        candles = self.feed.candles("BTC")
+        self.assertTrue(candles and candles[-1].t + TIMEFRAME <= self.now)
+        self.http.kraken_down = False
+        quotes, errors = self.feed.quotes(["BTC", "GOLD"])
+        self.assertEqual(self.feed.source("BTC"), "kraken")
+        self.assertTrue(any("off Binance" in message for _, message in self.feed.drain_events()))
+
+    def test_every_source_named_when_all_fail(self):
+        self.http.kraken_down = self.http.coinbase_down = True
+        quotes, errors = self.feed.quotes(["GOLD"])
+        self.assertEqual(errors["GOLD"], "Kraken: EGeneral:Too many requests; Binance: can't connect")
+        with self.assertRaisesRegex(FeedError, "^Kraken: .*; Binance: can't connect$"):
+            self.feed.candles("BTC")
+
+    def test_binance_rows_and_errors(self):
+        rows = load_fixture("binance_klines_btc.json")
+        candles = parse_binance_klines(rows, TIMEFRAME, self.now)
+        self.assertEqual([c.t for c in candles], sorted(c.t for c in candles))
+        self.assertTrue(all(c.t + TIMEFRAME <= self.now for c in candles))
+        self.assertLess(len(candles), len(rows))  # the forming candle is dropped
+        with self.assertRaisesRegex(FeedError, "Invalid symbol"):
+            parse_binance_klines({"code": -1121, "msg": "Invalid symbol."}, TIMEFRAME, self.now)
 
     def test_reference_only_for_gold(self):
         self.assertIsNone(self.feed.reference("BTC"))

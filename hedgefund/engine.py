@@ -110,7 +110,9 @@ class Engine:
         self._long_errors: dict[str, str] = {}
         self._long_at: float | None = None
         self._long_thread: threading.Thread | None = None
-        self._long_wake = threading.Event()  # set by reset() to recompute straight away
+        self._long_wake = threading.Event()
+        self._lab_candles: tuple[float, dict] | None = None  # daily candles fetched for the lab
+        self._lab_tries: dict = {}  # settings tried in the lab on the current daily prices, per robot  # set by reset() to recompute straight away
 
         self._status = "starting"
         self._message = "Loading market data"
@@ -384,6 +386,42 @@ class Engine:
         sizes = [s.timeframe for s in self.strategies] or [TIMEFRAME]
         return max(set(sizes), key=lambda seconds: (sizes.count(seconds), seconds))
 
+    # ----- the strategy lab -----
+
+    def lab(self, robot_id: str, raw_settings: dict[str, str]) -> dict:
+        """Replay a daily robot with other settings beside its usual ones (raises LabError).
+
+        Uses the daily candles the fund already holds; a fund on the 15-minute robots fetches them
+        once an hour. Read-only: the paper fund is never touched."""
+        from .lab import LabError, count_tries, parse_settings, run_lab
+
+        settings = parse_settings(robot_id, raw_settings)
+        now = self._clock()
+        with self._lock:
+            symbols = list(self.symbols)
+            capital, fee, slippage = self.portfolio.starting_capital, self.portfolio.fee, self.portfolio.slippage
+            candles = {s: list(self._slow.get((s, DAY), [])) for s in symbols}
+        if not any(candles.values()):
+            cached = self._lab_candles
+            if not cached or now - cached[0] > 3600:
+                fetched = {}
+                for symbol in symbols:
+                    try:
+                        fetched[symbol] = self.feed.history(symbol, DAY)
+                    except Exception:
+                        continue
+                if not fetched:
+                    raise LabError("can't download daily candles right now; check the price sources with --doctor")
+                self._lab_candles = cached = (now, fetched)
+            candles = cached[1]
+        result = run_lab(candles, robot_id, settings, capital, fee, slippage)
+        newest = max((rows[-1].t for rows in candles.values() if rows), default=0)
+        with self._lock:
+            if self._lab_tries.get("day") != newest:  # new prices start a new count
+                self._lab_tries = {"day": newest}
+            tried = self._lab_tries.setdefault(robot_id, {})
+            return count_tries(result, tried)
+
     def _replay(self, strategies: list[Strategy], seconds: int) -> dict | None:
         candles = {symbol: list(self._candles_for(symbol, seconds)) for symbol in self.symbols}
         label = next((name for name, size in HISTORY_TIMEFRAMES.items() if size == seconds), "15m")
@@ -498,11 +536,13 @@ class Engine:
                                  "other markets keep trading")
             else:
                 self._status = "running"
-                fallbacks = [s for s in self.symbols if self.feed.source(s) == "coinbase"]
+                backups = {name: [s for s in self.symbols if self.feed.source(s) == name]
+                           for name in ("coinbase", "binance")}
+                notes = [f"{', '.join(symbols)} via {SOURCE_LABELS[name]}" for name, symbols in backups.items() if symbols]
                 if self.mode == "demo":
                     self._message = "DEMO: synthetic prices, no network"
-                elif fallbacks:
-                    self._message = f"All markets live ({', '.join(fallbacks)} via Coinbase fallback)"
+                elif notes:
+                    self._message = f"All markets live ({'; '.join(notes)} backup)"
                 else:
                     self._message = "All markets live"
         self._last_update = now
@@ -589,6 +629,7 @@ class Engine:
                 "day_change_pct": self._day_change(now, equity),
             },
             "strategies": [self._strategy_state(strategy) for strategy in self.strategies],
+            "watch": self._watch_state(),
             "markets": [self._market_state(symbol, now) for symbol in self.symbols],
             "positions": [self._position_state(position) for position in portfolio.positions.values()],
             "trades": [trade.to_dict() for trade in reversed(portfolio.trades[-STATE_TRADES:])],
@@ -640,6 +681,33 @@ class Engine:
                     self._log(self._clock(), "warning", f"Long replays failed: {describe_error(exc)}")
             self._long_wake.wait(REFRESH_SECONDS if ok else RETRY_SECONDS)
             self._long_wake.clear()
+
+    def _watch_state(self) -> list[dict]:
+        """What each paper robot is waiting for on each market, closest first."""
+        rows = []
+        for strategy in self.strategies:
+            for symbol in self.symbols:
+                candles = self._candles_for(symbol, strategy.timeframe)
+                position = self.portfolio.position(strategy.id, symbol)
+                try:
+                    watch = strategy.watch(candles, position, LOOKBACK)
+                except Exception:  # a custom strategy's bug only costs its line
+                    continue
+                if not watch:
+                    continue
+                quote = self._quotes.get(symbol)
+                now_price = quote.price if quote else (candles[-1].c if candles else None)
+                level = watch.get("level")
+                distance = None
+                if level and now_price:
+                    distance = round((level / now_price - 1) * 100, 2)
+                decides = (candles[-1].t + 2 * strategy.timeframe) if candles else None
+                rows.append({"strategy": strategy.id, "name": strategy.name, "symbol": symbol,
+                             "side": watch["side"], "level": _round_indicator(level), "distance_pct": distance,
+                             "price": _round_indicator(now_price), "decides_at": iso(decides),
+                             "text": f"Paper robot {strategy.name}, {'Gold' if symbol == 'GOLD' else symbol}: "
+                                     f"{watch['text']}."})
+        return sorted(rows, key=lambda r: (r["distance_pct"] is None, abs(r["distance_pct"] or 0)))
 
     def _sharpe(self) -> float | None:
         value = sharpe_ratio([(t, eq) for t, eq, _ in self._series])

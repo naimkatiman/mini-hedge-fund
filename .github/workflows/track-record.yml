@@ -6,7 +6,10 @@ name: Public track record
 # (Settings > Pages > Source). Paper money only: nothing here can trade for real.
 #
 # The fund itself (a SQLite file) is kept on the branch "track-record-data", replaced on every
-# run, so the history of main never grows.
+# run, so the history of main never grows. The day-by-day record (ledger.jsonl, one fingerprinted
+# line per day) is kept on the branch "track-record-ledger" as ordinary commits, never a forced
+# push, so anyone can see on GitHub when each day was first published. Check it with
+# python fund.py --verify ledger.jsonl
 
 on:
   schedule:
@@ -14,7 +17,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write  # to save the fund on the track-record-data branch
+  contents: write  # to save the fund and the day-by-day record on their branches
   pages: write
   id-token: write
 
@@ -47,6 +50,19 @@ jobs:
             echo "No saved fund yet: starting a new one."
           fi
 
+      - name: Load the day-by-day record
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if git ls-remote --exit-code --heads "$remote" track-record-ledger > /dev/null; then
+            git clone -q --single-branch --branch track-record-ledger "$remote" ledger
+            cp ledger/ledger.jsonl track/ledger.jsonl  # the published history wins over the saved copy
+          else
+            git init -q -b track-record-ledger ledger
+            echo "No day-by-day record yet: starting one."
+          fi
+
       - name: One price check, then export the dashboard
         # a feed outage exits 1; the record is still published, showing the outage
         env:  # optional trade alerts; empty when the secrets are not set
@@ -54,6 +70,23 @@ jobs:
           MHF_TELEGRAM_CHAT_ID: ${{ secrets.MHF_TELEGRAM_CHAT_ID }}
           MHF_WEBHOOK_URL: ${{ secrets.MHF_WEBHOOK_URL }}
         run: python fund.py --export site --data-dir track --no-browser || echo "::warning::Price check reported an error"
+
+      - name: Check the day-by-day record against the fund
+        # a record that no longer holds together is not published
+        run: python fund.py --verify --data-dir track
+
+      - name: Save the day-by-day record
+        # an ordinary commit on top of the last one: never a forced push
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp track/ledger.jsonl ledger/ledger.jsonl
+          cd ledger
+          git add ledger.jsonl
+          if git diff --cached --quiet; then echo "No change to the record."; exit 0; fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "Record for $(tail -n 1 ledger.jsonl | python3 -c 'import json,sys; print(json.load(sys.stdin)["day"])')"
+          git push -q "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:track-record-ledger
 
       - name: Save the fund
         env:

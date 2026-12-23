@@ -8,9 +8,11 @@ from __future__ import annotations
 import ipaddress
 import os
 import queue
+import shutil
 import signal
 import sys
 import threading
+import time
 import webbrowser
 from datetime import datetime, timezone
 
@@ -297,9 +299,61 @@ def run_export(config: Config, engine: Engine) -> int:
         engine.refresh_long_replays()
     except Exception as exc:  # the record is still worth publishing without them
         print(f"Long replays not available: {exc}", file=sys.stderr)
-    files = export_site(engine.snapshot(), engine.all_trades(), config.export_dir)
+    from . import ledger
+
+    state, trades = engine.snapshot(), engine.all_trades()
+    record = config.data_dir / ledger.LEDGER_FILE
+    try:
+        line = ledger.update(record, state, trades, time.time())
+        days = len(ledger.read(record))
+        print(f"Day-by-day record: {line['day']} written, {days} day{'s' if days != 1 else ''} in {record}")
+    except (OSError, ValueError) as exc:
+        print(f"Could not write the day-by-day record: {exc}", file=sys.stderr)
+        status = 1
+    files = export_site(state, trades, config.export_dir)
+    if record.exists():
+        shutil.copyfile(record, config.export_dir / ledger.LEDGER_FILE)
     print(f"Exported {len(files)} files and the page assets to {config.export_dir}")
     return status
+
+
+def run_verify(config: Config) -> int:
+    """``--verify [FILE]``: check the chain of daily fingerprints, and with no FILE the fund's trades too."""
+    from . import ledger
+
+    path = config.verify
+    if not path.exists():
+        print(f"No day-by-day record at {path}. It is written by --export (the public track record).",
+              file=sys.stderr)
+        return 1
+    try:
+        entries = ledger.read(path)
+    except (OSError, ValueError) as exc:
+        print(f"Cannot read {path}: {exc}", file=sys.stderr)
+        return 1
+    trades = None
+    if config.verify_fund and config.db_path.exists():
+        try:
+            trades = [trade.to_dict() for trade in Store(config.db_path).all_trades()]
+        except (StoreError, OSError) as exc:
+            print(f"Cannot open the saved fund, checking the record alone: {exc}", file=sys.stderr)
+    problems = ledger.check(entries, trades)
+    if not entries:
+        print(f"{path} is empty.")
+        return 1
+    span = f"{entries[0]['day']} to {entries[-1]['day']}"
+    days = f"{len(entries)} day{'s' if len(entries) != 1 else ''}"
+    count = sum(len(entry["trades"]) for entry in entries)
+    if problems:
+        print(f"The record does not hold together ({days}, {span}):")
+        for problem in problems:
+            print(f"  {problem}")
+        return 1
+    against = " and matches the fund's trades" if trades is not None else ""
+    print(f"OK: {days} ({span}) and {count} trade{'s' if count != 1 else ''}. Every day follows the one before{against}.")
+    print("This shows the file was not edited line by line. It cannot show that nobody rebuilt it from scratch:")
+    print("the dates GitHub shows for each day on the branch track-record-ledger are what outsiders can check.")
+    return 0
 
 
 def run_notify_test() -> int:
@@ -347,8 +401,13 @@ def main(argv=None, prog: str = "mini-hedge-fund") -> int:
         except (AttributeError, ValueError):
             pass
     config = parse_args(argv, prog=prog)
+    if config.doctor:
+        from .doctor import run_doctor
+        return run_doctor(config)
     if config.notify_test:
         return run_notify_test()
+    if config.verify is not None:  # reads files only: no lock, no prices
+        return run_verify(config)
     if config.long_replay:  # reads prices only: no fund, no lock, no server
         feed = DemoFeed(seed=config.seed) if config.demo else MarketFeed(twelve_data_key=config.twelve_data_key)
         return run_long_replay(config, feed)

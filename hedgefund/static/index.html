@@ -120,6 +120,21 @@
       <button type="button" class="btn" id="hu-png">Save as picture</button>
       <a class="btn" id="hu-svg" href="/api/share-card.svg" download="mini-hedge-fund-long-replay.svg">SVG</a>
     </div>
+    <details class="try" id="lab">
+      <summary><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6L8 10.5 12.5 6"/></svg><span>Try your own settings</span></summary>
+      <p class="try-lede">Change a robot's rules and replay it on the same daily prices, beside its usual settings and holding.</p>
+      <div class="try-b">
+        <form id="lab-form">
+          <label class="lab-f"><span>Robot</span><select id="lab-robot"></select></label>
+          <div id="lab-fields"></div>
+          <div class="btns">
+            <button type="submit" class="btn main" id="lab-run" disabled>Replay</button>
+            <button type="button" class="btn" id="lab-usual" disabled>Usual settings</button>
+          </div>
+        </form>
+        <div class="lab-out" id="lab-out" aria-live="polite"></div>
+      </div>
+    </details>
   </section>
 
   <section class="live" aria-labelledby="live-h" id="live" data-shot="live">
@@ -131,6 +146,11 @@
     <p class="live-lead" id="live-lead"></p>
     <dl class="facts num" id="live-facts"></dl>
     <p class="live-note" id="live-note"></p>
+  </section>
+
+  <section class="sec" aria-labelledby="watch-h" id="watch" data-shot="watch" hidden>
+    <div class="sec-h"><h2 id="watch-h">What the robots are waiting for</h2><p id="watch-foot">Paper robots only. These lines are the robots' own rules, not advice.</p></div>
+    <div id="watch-list"></div>
   </section>
 
   <section class="sec" aria-labelledby="act-h" id="activity">
@@ -164,7 +184,8 @@
   <div class="wrap">
     <div class="f-text">
       <p class="f-main">Paper money. Not financial advice.</p>
-      <p class="f-meta"><span id="footer-src">Kraken, Coinbase, Swissquote prices</span><span id="footer-meta" class="num"></span></p>
+      <p class="f-meta" id="ledger-note" hidden><a href="ledger.jsonl" download>Day-by-day record</a>: one fingerprinted line per day. Check it with <code>python fund.py --verify ledger.jsonl</code></p>
+      <p class="f-meta"><span id="footer-src">Kraken, Coinbase, Binance, Swissquote prices</span><span id="footer-meta" class="num"></span></p>
     </div>
     <button type="button" class="btn" id="reset-btn" title="Wipes the paper fund and starts again. Asks first.">
       <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8a5 5 0 1 0 1.6-3.7M3 2.8v2.6h2.6"></path></svg><span>Reset</span>

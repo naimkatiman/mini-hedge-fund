@@ -13,7 +13,6 @@ from __future__ import annotations
 import argparse
 import json
 import math
-import random
 import statistics
 import sys
 import time
@@ -25,6 +24,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from hedgefund import backtest  # noqa: E402
+from hedgefund.luck import luck  # noqa: E402
 from hedgefund.config import SLIPPAGE, TAKER_FEE  # noqa: E402
 from hedgefund.market import DAY, TIMEFRAME, Candle  # noqa: E402
 from hedgefund.portfolio import max_drawdown_pct  # noqa: E402
@@ -69,16 +69,6 @@ def load(folder: Path | None, seconds: int = DAY) -> dict[str, list[Candle]]:
 
     with ThreadPoolExecutor(4) as pool:
         return {s: [Candle(int(r[0]), *r[1:6]) for r in rows] for s, rows in zip(PAIRS, pool.map(one, PAIRS))}
-
-
-def luck(curve: list[float], block: int = 20, runs: int = 5000) -> float:
-    """Chance that a rule with no edge does this well: resample 20-day blocks with the average gain removed."""
-    moves = [b / a - 1 for a, b in zip(curve, curve[1:])]
-    mean, n = statistics.fmean(moves), len(moves)
-    sums = [sum(moves[(i + k) % n] - mean for k in range(block)) for i in range(n)]
-    rng = random.Random(7)
-    blocks = max(1, n // block)
-    return sum(sum(rng.choices(sums, k=blocks)) / (blocks * block) >= mean for _ in range(runs)) / runs
 
 
 def describe(curve: list[float]) -> dict:

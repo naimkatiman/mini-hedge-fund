@@ -56,16 +56,30 @@ class HistoryFeedTest(unittest.TestCase):
         def fetch(url):
             if "kraken" in url:
                 raise FeedError("down")
+            if "binance" in url:
+                raise FeedError("can't connect")
             start = (NOW // DAY - 5) * DAY
             return [[start + i * DAY, 1, 2, 1, 1.5, 3] for i in range(5)][::-1]
 
         feed = MarketFeed(fetch_json=fetch, clock=lambda: NOW)
         self.assertEqual(len(feed.history("BTC", DAY)), 5)
-        with self.assertRaisesRegex(FeedError, "Kraken: down"):
-            feed.history("BTC", 14_400)  # Coinbase has no 4-hour candles
-        with self.assertRaisesRegex(FeedError, "Kraken: down$"):
+        with self.assertRaisesRegex(FeedError, "^Kraken: down; Binance: "):
+            feed.history("BTC", 14_400)  # Coinbase has no 4-hour candles, so Binance is next
+        with self.assertRaisesRegex(FeedError, "^Kraken: down; Binance: "):
             feed.history("GOLD", DAY)  # PAXG is not on Coinbase
         self.assertIn("granularity={seconds}", COINBASE_HISTORY_URL)
+
+    def test_binance_is_the_last_resort_for_long_candles(self):
+        def fetch(url):
+            if "binance" not in url:
+                raise FeedError("down")
+            self.assertIn("interval=4h", url)
+            start = (NOW // 14_400 - 5) * 14_400  # the sixth one is still forming
+            return [[(start + i * 14_400) * 1000, "1", "2", "0.5", "1.5", "3", 0] for i in range(6)]
+
+        candles = MarketFeed(fetch_json=fetch, clock=lambda: NOW).history("GOLD", 14_400)
+        self.assertEqual(len(candles), 5)  # the forming one is dropped
+        self.assertTrue(all(c.t + 14_400 <= NOW for c in candles))
 
     def test_demo_history_is_deterministic_and_closed(self):
         a = DemoFeed(seed=1, clock=lambda: NOW).history("ETH", 14_400)

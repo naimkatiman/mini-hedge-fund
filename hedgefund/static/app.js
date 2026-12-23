@@ -93,7 +93,7 @@ const clockFmt = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "
 const fullTime = (iso) => { const t = toMs(iso); return t == null ? "\u2013" : fullFmt.format(t); };
 const agoWords = (iso) => { const a = ago(iso); return a === "now" ? "just now" : a + " ago"; };
 const agoTag = (iso) => '<time datetime="' + esc(iso) + '" data-ago="' + esc(iso) + '" title="' + esc(fullTime(iso)) + '">' + esc(agoWords(iso)) + "</time>";
-const SOURCE_LABELS = { kraken: "Kraken", coinbase: "Coinbase fallback", demo: "Demo", twelvedata: "Twelve Data", twelve_data: "Twelve Data", swissquote: "Swissquote" };
+const SOURCE_LABELS = { kraken: "Kraken", coinbase: "Coinbase fallback", binance: "Binance backup (USDT)", demo: "Demo", twelvedata: "Twelve Data", twelve_data: "Twelve Data", swissquote: "Swissquote" };
 const sourceLabel = (s) => SOURCE_LABELS[s] || (s ? String(s).charAt(0).toUpperCase() + String(s).slice(1) : "Unknown source");
 /** "synthetic" in demo mode: demo data is never described as real. */
 function dataWord(d) { return d && d.mode === "demo" ? "synthetic" : "real"; }
@@ -742,6 +742,40 @@ function bindStrategies() {
     $("stage").scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
   });
 }
+// ---------- what the robots are waiting for ----------
+/** The engine's line without its "Paper robot <name>, <market>: " start: the row already names both. */
+function ruleWords(r) {
+  const lead = "Paper robot " + r.name + ", " + coinName(r.symbol) + ": ", text = String(r.text || "");
+  return (text.startsWith(lead) ? text.slice(lead.length) : text).replace(/^./, (c) => c.toUpperCase());
+}
+/** Every level on one scale, measured from the price now: above it to the right, below it to the left. */
+function watchTrack(v, lo, hi, side) {
+  if (!isNum(v)) return "";
+  const at = (x) => ((x - lo) / (hi - lo)) * 100, a = at(Math.min(0, v)), b = at(Math.max(0, v));
+  return '<span class="wt" aria-hidden="true"><i class="ln" style="left:' + a.toFixed(2) + "%;width:" + (b - a).toFixed(2) + '%"></i><i class="now" style="left:' + at(0).toFixed(2) + '%"></i><i class="lv ' + side + '" style="left:' + at(v).toFixed(2) + '%"></i></span>';
+}
+function renderWatch() {
+  const rows = (ui.data && ui.data.watch) || [];
+  $("watch").hidden = !rows.length;
+  if (!rows.length) return;
+  const closest = rows.find((r) => isNum(r.distance_pct));
+  setText($("watch-h"), closest ? "Closest: " + coinName(closest.symbol) + ", " + fmtNum(Math.abs(closest.distance_pct), 1, 1) + "% from a paper " + closest.side : "What the robots are waiting for");
+  const next = rows.find((r) => r.decides_at), robot = next && strategies().find((s) => s.id === next.strategy);
+  setText($("watch-foot"), "Paper robots only. These lines are the robots' own rules, not advice." +
+    (next ? " They decide at the next " + (robot && robot.timeframe < DAY_S ? "candle" : "daily") + " close, " + fullTime(next.decides_at) + "." : ""));
+  const far = rows.map((r) => r.distance_pct).filter(isNum), span = Math.max(0.5, ...far, 0) - Math.min(0, ...far);
+  const lo = Math.min(0, ...far) - span * 0.03, hi = Math.max(0.5, ...far) + span * 0.03;
+  const has = (side) => rows.some((r) => r.side === side && isNum(r.distance_pct));
+  setHtml($("watch-list"), (far.length ? '<p class="wt-key" aria-hidden="true"><span><i class="now"></i>Price now</span>' + (has("buy") ? '<span><i class="lv buy"></i>Buys above this level</span>' : "") + (has("sell") ? '<span><i class="lv sell"></i>Sells below this level</span>' : "") + "</p>" : "") +
+    '<table class="t wl num" role="table" aria-labelledby="watch-h"><thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Market</th><th scope="col" role="columnheader" class="l">Paper robot and its rule</th><th scope="col" role="columnheader" class="l">From the price now to its level</th><th scope="col" role="columnheader">Distance</th></tr></thead><tbody role="rowgroup">' +
+    rows.map((r) => {
+      const known = isNum(r.distance_pct), near = known && Math.abs(r.distance_pct) <= 1;
+      return '<tr role="row"' + (near ? ' class="near"' : "") + '><th scope="row" role="rowheader"><b>' + esc(coinName(r.symbol)) + "</b><small>" + (isNum(r.price) ? esc(price(r.price)) + " now" : "") + "</small></th>" +
+        '<td role="cell" class="l rl"><small>' + esc(STRAT_NAMES[r.strategy] || r.name) + "</small>" + esc(ruleWords(r)) + '</td><td role="cell" class="l tr">' + watchTrack(r.distance_pct, lo, hi, r.side === "sell" ? "sell" : "buy") + "</td>" +
+        '<td role="cell" class="aw">' + (known ? "<b>" + esc(fmtNum(Math.abs(r.distance_pct), 1, 1)) + "%</b> away" : "no level yet") + "</td></tr>";
+    }).join("") + "</tbody></table>");
+}
+
 // ---------- does it hold up? (the long replays) ----------
 const CANDLE_WORDS = { "15m": "15-minute candles", "1h": "hourly candles", "4h": "4-hour candles", "1d": "daily candles" };
 /** Fund (teal) against buy-and-hold (grey) over one period, both from the same start. */
@@ -809,6 +843,96 @@ function renderHoldsUp() {
   if (rb.computed_at) { const a = ago(rb.computed_at); foot.push("Updated " + (a === "now" ? "just now" : a + " ago") + "."); }
   setHtml($("hu-foot"), esc(foot.join(" ")));
   $("hu-share").hidden = rb.pending || !periods.length;
+}
+// ---------- the strategy lab ----------
+const lab = { form: null, busy: false };
+const labName = (id) => STRAT_NAMES[id] || id;
+const LAB_IDLE = '<p class="lab-idle">Change a setting, then replay. Nothing you try touches the paper fund.</p>';
+/** "Fast average (days)" as its name and the words in brackets. */
+const labWords = (label) => { const m = /^(.*?)\s*\((.*)\)$/.exec(label); return m ? [m[1], m[2]] : [label, ""]; };
+function labFields(robot, values) {
+  const fields = (lab.form && lab.form[robot]) || [];
+  setHtml($("lab-fields"), "");
+  setHtml($("lab-fields"), fields.map((f) => {
+    const [name, unit] = labWords(f.label);
+    return '<label class="lab-f"><span>' + esc(name) + "<small>" + esc(unit ? unit + "; " : "") + '<span class="nw">usual ' + esc(String(f.default)) + "</span>" + '</small></span><input type="number" inputmode="decimal" name="' + esc(f.key) +
+      '" min="' + f.min + '" max="' + f.max + '" step="' + f.step + '" value="' + esc(String(values && f.key in values ? values[f.key] : f.default)) + '" required></label>';
+  }).join(""));
+}
+async function openLab() {
+  if (lab.form) return;
+  setHtml($("lab-out"), LAB_IDLE);
+  try {
+    const res = await fetch("/api/lab", { cache: "no-store" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    lab.form = (await res.json()).robots || {};
+  } catch (err) {
+    setHtml($("lab-out"), '<p class="lab-idle error">' + esc("Couldn't reach the fund to load the settings.") + ' <button type="button" class="link" id="lab-retry">Try again</button></p>');
+    $("lab-retry").addEventListener("click", openLab);
+    return;
+  }
+  const robots = Object.keys(lab.form);
+  setHtml($("lab-robot"), robots.map((id) => '<option value="' + esc(id) + '">' + esc(labName(id)) + "</option>").join(""));
+  labFields(robots[0]);
+  $("lab-run").disabled = $("lab-usual").disabled = false;
+}
+/** The engine writes "-7.7%"; the page sets a true minus sign everywhere. */
+const minusSigns = (text) => String(text || "").replace(/(^|[\s(])-(?=\d)/g, "$1\u2212");
+/** Which settings this result used: it stays true when the form is changed afterwards. */
+function labUsed(r) {
+  const changed = ((lab.form && lab.form[r.robot]) || []).filter((f) => r.settings[f.key] !== r.usual_settings[f.key])
+    .map((f) => labWords(f.label)[0].replace(/^./, (c) => c.toLowerCase()) + " " + r.settings[f.key] + " instead of " + r.usual_settings[f.key]);
+  return labName(r.robot) + ": " + (changed.length ? changed.join(", ") : "the usual settings") + ".";
+}
+function labCell(name, row, hold) {
+  if (!row) return '<td role="cell" data-l="' + name + '">\u2013</td>';
+  const gap = row.return_pct - hold, fall = "worst fall " + signedPct(row.max_drawdown_pct);
+  return '<td role="cell" data-l="' + name + '" title="' + esc(row.trades + " trades, " + fall) + '"><b>' + esc(signedPct(row.return_pct)) + '</b><small class="' + (gap > 0 ? "up" : "down") + '">' +
+    esc(fmtNum(Math.abs(gap), 1, 1)) + (gap > 0 ? " pts ahead" : " pts behind") + "</small><small>" + esc(row.trades + " trades") + '<span class="wf">, ' + esc(fall) + "</span></small></td>";
+}
+/** Yours, the usual settings and holding for one period, on the scale all three periods share. */
+function labPlot(p, lo, hi) {
+  const at = (x) => (((x - lo) / (hi - lo)) * 100).toFixed(2) + "%", mark = (cls, v) => (isNum(v) ? '<i class="' + cls + '" style="left:' + at(v) + '"></i>' : "");
+  return '<span class="wt lp" aria-hidden="true"><i class="zero" style="left:' + at(0) + '"></i>' + mark("hold", p.hold_return_pct) + mark("lv buy", p.usual && p.usual.return_pct) + mark("lv sell", p.yours && p.yours.return_pct) + "</span>";
+}
+function renderLab(r) {
+  const all = r.periods.flatMap((p) => [p.hold_return_pct, p.yours && p.yours.return_pct, p.usual && p.usual.return_pct]).filter(isNum).concat(0);
+  const pad = Math.max(0.5, (Math.max(...all) - Math.min(...all)) * 0.04), lo = Math.min(...all) - pad, hi = Math.max(...all) + pad;
+  const th = (name, cls) => '<th scope="col" role="columnheader"' + (cls ? ' class="' + cls + '"' : "") + ">" + name + "</th>";
+  setHtml($("lab-out"), '<p class="lab-verdict">' + esc(minusSigns(r.verdict)) + "</p>" +
+    (r.luck_text ? '<p class="lab-luck' + (r.luck_pct >= 5 ? " warn" : "") + '">' + esc(r.luck_text) + "</p>" : "") +
+    '<p class="lab-used">' + esc(labUsed(r)) + '</p><p class="wt-key" aria-hidden="true"><span><i class="lv sell"></i>Yours</span><span><i class="lv buy"></i>Usual</span><span><i class="hold"></i>Buy &amp; hold</span><span><i class="zero"></i>0%</span></p>' +
+    '<table class="t lab-t num" role="table" aria-label="Your settings against the usual ones"><thead role="rowgroup"><tr role="row">' + th("Period") + th("Return", "l") + th("Yours") + th("Usual") + th("Buy &amp; hold") + '</tr></thead><tbody role="rowgroup">' +
+    r.periods.map((p) => '<tr role="row"><th scope="row" role="rowheader"><b>' + esc(p.label) + "</b><small>" + esc(p.span + " from " + longDate.format(toMs(p.from))) + '</small></th><td role="cell" class="l lp-c">' + labPlot(p, lo, hi) + "</td>" +
+      labCell("Yours", p.yours, p.hold_return_pct) + labCell("Usual", p.usual, p.hold_return_pct) + '<td role="cell" data-l="Buy &amp; hold"><b>' + esc(signedPct(p.hold_return_pct)) + "</b></td></tr>").join("") + "</tbody></table>" +
+    '<p class="foot">' + esc(r.warning) + "</p>");
+}
+async function runLab(e) {
+  e.preventDefault();
+  if (lab.busy) return;
+  const robot = $("lab-robot").value, params = new URLSearchParams({ robot });
+  $("lab-fields").querySelectorAll("input").forEach((input) => params.set(input.name, input.value));
+  lab.busy = true;
+  $("lab-run").disabled = true;
+  setHtml($("lab-out"), '<p class="lab-idle">Replaying\u2026</p>');
+  try {
+    const res = await fetch("/api/lab?" + params.toString(), { cache: "no-store" });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.error || "HTTP " + res.status);
+    renderLab(body);
+  } catch (err) {
+    setHtml($("lab-out"), '<p class="lab-idle error">' + esc(sentence("Couldn't replay: " + (err && err.message ? err.message : "the fund did not answer"))) + "</p>");
+  } finally {
+    lab.busy = false;
+    $("lab-run").disabled = false;
+  }
+}
+function bindLab() {
+  const fresh = () => { labFields($("lab-robot").value); if (!lab.busy) setHtml($("lab-out"), LAB_IDLE); };
+  $("lab").addEventListener("toggle", () => { if ($("lab").open) openLab(); });
+  $("lab-robot").addEventListener("change", fresh);
+  $("lab-usual").addEventListener("click", fresh);
+  $("lab-form").addEventListener("submit", runLab);
 }
 /** The long replays as a 1200x630 PNG: the server's SVG card, drawn onto a canvas in the browser. */
 async function savePicture() {
@@ -1213,7 +1337,7 @@ function bindActivity() {
 
 function renderFooter() {
   const d = ui.data;
-  $("footer-src").textContent = d.mode === "demo" ? "Demo: synthetic prices" : "Kraken, Coinbase, Swissquote prices";
+  $("footer-src").textContent = d.mode === "demo" ? "Demo: synthetic prices" : "Kraken, Coinbase, Binance, Swissquote prices";
   // the version and start time stay one hover away
   $("footer-meta").textContent = "";
   $("footer-src").title = "v" + (d.version || "?") + (d.account && d.account.inception ? ", fund started " + fullTime(d.account.inception) : "");
@@ -1250,7 +1374,7 @@ function onState(d) {
   if (!d || typeof d !== "object") return;
   ui.data = d;
   chooseDefaultView();
-  const sections = [renderHeader, renderBanners, renderHero, renderLive, renderStrategies, renderHoldsUp, renderMarkets, renderActivity, renderFooter];
+  const sections = [renderHeader, renderBanners, renderHero, renderLive, renderStrategies, renderWatch, renderHoldsUp, renderMarkets, renderActivity, renderFooter];
   sections.forEach((fn) => { try { fn(); } catch (err) { console.error(fn.name, err); } });
 }
 function setConn(conn) {
@@ -1355,10 +1479,13 @@ bindStrategies();
 bindMarkets();
 bindActivity();
 $("hu-png").addEventListener("click", savePicture);
+if (STATIC) $("lab").hidden = true;  // the lab needs the running fund
+else bindLab();
 if (STATIC) {
   $("hu-svg").setAttribute("href", "share-card.svg");
   // nothing on a published record can be changed: no reset, and the CSV is a file beside the page
   $("reset-btn").hidden = true;
+  $("ledger-note").hidden = false;
   document.querySelectorAll('a[href="/api/export.csv"]').forEach((a) => a.setAttribute("href", "trades.csv"));
 } else {
   bindReset();

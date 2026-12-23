@@ -25,7 +25,7 @@ PAGE_FILES = ("index.html", "app.js", "chart.js", "surface.js", "app.css")
 
 STATE_KEYS = {
     "version", "mode", "status", "account", "strategies", "markets", "positions",
-    "trades", "equity_curve", "backtest", "robustness", "events",
+    "trades", "equity_curve", "backtest", "robustness", "watch", "events",
 }
 
 
@@ -167,6 +167,7 @@ def make_state(now=None, live_points=240, with_trades=True, mode="live", status=
                      "verdict": "Over the last 7 days the fund returned {:+.2f}% vs buy-and-hold {:+.2f}%.".format(
                          ret(fund_replay[-1]), ret(bench_replay[-1]))},
         "robustness": fake_robustness(),
+        "watch": [],
         "events": events,
     }
 
@@ -523,6 +524,23 @@ class RealEngineTests(unittest.TestCase):
         self.httpd.server_close()
         self.thread.join(timeout=5)
         self.tmp.cleanup()
+
+    def test_strategy_lab_lists_settings_replays_and_refuses_nonsense(self):
+        status, body = self.get("/api/lab")
+        self.assertEqual(status, 200)
+        form = json.loads(body)["robots"]
+        self.assertEqual(set(form), {"trend1d", "breakout1d"})
+        before = json.loads(self.get("/api/state")[1])["account"]
+        status, body = self.get("/api/lab?robot=trend1d&fast=10&slow=30")
+        self.assertEqual(status, 200)
+        result = json.loads(body)
+        self.assertEqual([p["label"] for p in result["periods"]], ["Whole replay", "First half", "Second half"])
+        self.assertEqual(result["settings"]["fast"], 10)
+        self.assertEqual(json.loads(self.get("/api/state")[1])["account"], before)  # the fund is untouched
+        status, body = self.get("/api/lab?robot=trend1d&fast=60&slow=30")
+        self.assertEqual(status, 400)
+        self.assertIn("shorter than the slow one", json.loads(body)["error"])
+        self.assertEqual(self.get("/api/lab?robot=../etc&fast=1")[0], 400)
 
     def get(self, path, method="GET", headers=None):
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)

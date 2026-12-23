@@ -46,6 +46,9 @@ Nothing else.
    git clone https://github.com/naimkatiman/mini-hedge-fund
    cd mini-hedge-fund
    ```
+   **No terminal?** Double-click **`start.bat`** (Windows) or **`start.command`** (Mac) in that
+   folder and skip to step 4. The first time on a Mac, right-click `start.command`, choose
+   **Open**, then **Open** again.
 2. Open a terminal **inside that folder** (the one that contains `fund.py`):
    - **Windows:** open the folder in File Explorer, click the address bar, type `cmd` and press
      Enter.
@@ -63,6 +66,9 @@ Nothing else.
 
 The rest of this page writes `python fund.py`; type `py` (Windows) or `python3` (macOS / Linux)
 instead of `python` if that is what worked for you in step 3.
+
+**Something not working?** Run `python fund.py --doctor`. It checks Python, the data folder, the
+port, your computer's clock and every price source, and says in plain words what to fix.
 
 No internet? Run `python fund.py --demo` to try it on made-up prices (clearly labelled **DEMO**).
 The demo keeps its own fund in `data/demo`, so it never touches your real one.
@@ -90,6 +96,19 @@ The terminal also prints one line per price check:
 ```
 12:01:00  equity $10,231.40 (+2.31%)  BTC 47,215  ETH 1,562  SOL 57.9  GOLD 3,658  | 1 trade: trend1d BUY 0.021 BTC @ 47,215
 ```
+
+## What the robots are waiting for
+
+The daily robots trade rarely, so the dashboard says what each one is waiting for, in its own
+rule and with the exact price, closest first:
+
+```
+Paper robot Daily Breakout, BTC: buys on a close above $97,410, its highest close of 55 days.   3.1% away
+```
+
+That is the robot's rule, not advice. A test replays every day and checks that each trade was
+named, at that exact level, the day before. With trade alerts on, you also get one message when a
+level comes within 1% of the price.
 
 ## Does it hold up? (long replays)
 
@@ -122,6 +141,20 @@ and posts. On the dashboard, **Save as picture** under the table does the same a
 (Real Kraken prices on 22 December 2026.) The long replays use Kraken's newest 720 candles at each size,
 with Coinbase as the backup for hourly and daily candles. They are refreshed every 6 hours and never touch
 your paper fund.
+
+
+### Try your own settings
+
+Under the table, **Try your own settings** replays a daily robot with your rules (say a 10-day and
+30-day average instead of 20 and 50) beside its usual ones and holding, on the same days, fees
+and slippage. It also splits the replay in half: settings that win in only one half were most
+likely fitted to those prices. It also counts the settings you have tried on the same prices
+and gives the luck figure for keeping the best of them: "Best of 14 tries on these prices: a robot
+with no edge would make money like this about 38% of the time, so this could easily be luck."
+Nothing you try touches the paper fund.
+
+The same replay is at `http://127.0.0.1:8765/api/lab?robot=trend1d&fast=10&slow=30` while the
+fund is running; `/api/lab` on its own lists every setting and its limits.
 
 ## Trade alerts on your phone (optional)
 
@@ -160,7 +193,8 @@ python fund.py --export site
 ```
 
 That does one price check and writes the dashboard into the `site` folder as plain files
-(`index.html`, `state.json`, `trades.csv`, a `badge.svg` for your README, `share-card.svg` and `summary.json`).
+(`index.html`, `state.json`, `trades.csv`, a `badge.svg` for your README, `share-card.svg`, `summary.json`
+and `ledger.jsonl`, the day-by-day record).
 Any static host can serve it, and nothing on the published page can change the fund.
 
 To have GitHub run it for you every 30 minutes, for free, on your fork:
@@ -170,7 +204,29 @@ To have GitHub run it for you every 30 minutes, for free, on your fork:
 3. **Actions > Public track record > Run workflow** to start it now.
 
 The fund is saved on a branch called `track-record-data` (replaced on every run, so it stays
-small). The page says plainly that it is a published paper fund. For trade alerts from it, add
+small). The page says plainly that it is a published paper fund.
+
+### A record that is hard to rewrite
+
+A public track record is only worth something if old days can't be quietly improved. Every run
+writes `ledger.jsonl`: one line per UTC day with that day's trades, the fund's value and the
+fingerprint (SHA-256) of the day before. Change one old trade and every later day stops
+matching. Anyone can check a published record:
+
+```
+python fund.py --verify ledger.jsonl
+```
+
+It prints `OK` or names the first day that no longer fits. Run `python fund.py --verify` on your
+own machine to also check the record against the fund's saved trades.
+
+Be clear about what this does not prove: whoever owns the repository could rebuild the whole file
+from scratch. What an outsider can check is when each day first appeared. The workflow adds each
+day to the branch `track-record-ledger` as an ordinary commit and never force-pushes it, so the
+commit dates GitHub shows for that branch are the public timestamps. Today's line is rewritten
+until the day is over; earlier days are never touched. If the fund is reset, the record no longer
+matches it and the workflow stops publishing, so start a fresh record on purpose (delete the
+`track-record-ledger` branch) rather than by accident. For trade alerts from it, add
 `MHF_TELEGRAM_TOKEN` and `MHF_TELEGRAM_CHAT_ID` (or `MHF_WEBHOOK_URL`) as repository **secrets**.
 
 ## How the two strategies work
@@ -207,13 +263,17 @@ and never touches it. If the strategies cannot beat this, they are not adding va
 
 All feeds are public and need no key or account.
 
-| Market | Where the price comes from | Backup | Notes |
-|--------|----------------------------|--------|-------|
-| BTC/USD | Kraken | Coinbase | Coinbase is used after 3 Kraken failures in a row (prices and candles are counted separately) |
-| ETH/USD | Kraken | Coinbase | |
-| SOL/USD | Kraken | Coinbase | |
-| Gold (PAXG) | Kraken PAX Gold | none | Swissquote XAU/USD spot shown beside it as a reference only ("market closed" at weekends, "unavailable" if the feed fails) |
+| Market | Where the price comes from | Backups, in order | Notes |
+|--------|----------------------------|-------------------|-------|
+| BTC/USD | Kraken | Coinbase, then Binance | Coinbase takes over after 3 Kraken failures in a row (prices and candles are counted separately). Binance fills any gap straight away |
+| ETH/USD | Kraken | Coinbase, then Binance | |
+| SOL/USD | Kraken | Coinbase, then Binance | |
+| Gold (PAXG) | Kraken PAX Gold | Binance | Swissquote XAU/USD spot shown beside it as a reference only ("market closed" at weekends, "unavailable" if the feed fails) |
 | Gold (XAU/USD), optional | Twelve Data | none | Only if you set `TWELVE_DATA_API_KEY` (free key); replaces the PAXG price. The daily robots still decide on PAXG's daily candles |
+
+Binance prices come from its public market-data site (`data-api.binance.vision`) and are in USDT, a
+dollar stablecoin that usually trades within 0.1% of the US dollar. It is only used when Kraken
+and Coinbase can't be reached, which happens on some networks and in some countries.
 
 Each market on the dashboard shows which source is active. If a feed is down, the dashboard says so;
 prices are never invented. A price more than 30 minutes old (for example a cached Coinbase page)
@@ -234,6 +294,7 @@ is shown as stale and is never traded on.
 | `--no-browser` | off | Do not open the browser automatically. |
 | `--data-dir` | `./data` (`./data/demo` with `--demo`) | Folder where the fund is saved. |
 | `--export DIR` | off | Do one price check, then write the dashboard to `DIR` as static files (see "Publish a public track record"). |
+| `--doctor` | off | Check everything a first run needs (Python, folder, port, clock, each price source) and exit. Changes nothing. |
 | `--notify-test` | off | Send one test trade alert to the Telegram chat or webhook you set up, then exit. |
 | `--card FILE` | off | With `--long-replay`: also save the result as a picture (SVG). |
 | `--long-replay` | off | Replay both strategies on 15-minute, hourly, 4-hour and daily candles, print the table and exit. Touches no fund. |

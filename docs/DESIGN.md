@@ -38,6 +38,9 @@ hedgefund/backtest.py        # replay strategies over candles -> result dict
 hedgefund/robustness.py      # long replays on 1h, 4h and 1d candles, and their honest summary
 hedgefund/export.py          # --export DIR: the dashboard as static files (public track record)
 hedgefund/sharecard.py       # the long replays as a 1200x630 SVG (dashboard download, --export, --card)
+hedgefund/lab.py             # the strategy lab: a daily robot with other settings beside its usual ones (/api/lab)
+hedgefund/doctor.py          # --doctor: plain-words check-up of Python, folder, port, clock and price sources
+hedgefund/ledger.py          # ledger.jsonl: one fingerprinted line per day; --verify names the first changed day
 hedgefund/notify.py          # optional trade alerts: Telegram bot or chat webhook, off the poll thread
 hedgefund/store.py           # SQLite persistence
 hedgefund/engine.py          # Engine: loop thread, snapshot, pub/sub, reset
@@ -305,9 +308,15 @@ Top to bottom:
    whether the fund ended ahead of or behind holding between them. Dragging or "Tilt to 3D" turns the same
    figures into heights over a sheet at zero. Two sliders and a table give them without the picture.
 6. **Strategies** (result, trades, closed-trade bars, Details) and **periods** (the long replays, saved as a picture).
+   Under the periods, folded away, **Try your own settings** (the lab): the settings on the left; on the right the
+   verdict, the count of tries with its luck figure, and yours, the usual settings and holding on one scale. Hidden on
+   a published record, which has no running fund to ask.
 7. **Live paper fund**: its own tinted band, leading with what can be concluded yet, then value, return and costs.
-8. **Trades** (a timeline per market with one named lane per robot, or the log with reasons and CSV), **markets**
-   (robots' result, price, 24 hours, and the quote status: once when all agree, else per market) and the footer with "Reset".
+8. **What the robots are waiting for**: each paper robot's own rule, closest first, with its level drawn from the
+   price now (above it to the right, below it to the left). It follows the live fund because it is about the live
+   robots, not the replay.
+9. **Trades** (a timeline per market with one named lane per robot, or the log with reasons and CSV), **markets**
+   (robots' result, price, 24 hours, and the quote status: once when all agree, else per market) and the footer with "Reset" (on a published record, the day-by-day record and how to check it).
 
 Choices of what is shown are tinted when chosen; actions are outlined buttons.
 
