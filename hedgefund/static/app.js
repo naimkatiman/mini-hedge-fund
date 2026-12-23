@@ -895,6 +895,7 @@ function labPlot(p, lo, hi) {
   const at = (x) => (((x - lo) / (hi - lo)) * 100).toFixed(2) + "%", mark = (cls, v) => (isNum(v) ? '<i class="' + cls + '" style="left:' + at(v) + '"></i>' : "");
   return '<span class="wt lp" aria-hidden="true"><i class="zero" style="left:' + at(0) + '"></i>' + mark("hold", p.hold_return_pct) + mark("lv buy", p.usual && p.usual.return_pct) + mark("lv sell", p.yours && p.yours.return_pct) + "</span>";
 }
+/** A period starts at the close of its first daily candle, the day the main chart starts on. */
 function renderLab(r) {
   const all = r.periods.flatMap((p) => [p.hold_return_pct, p.yours && p.yours.return_pct, p.usual && p.usual.return_pct]).filter(isNum).concat(0);
   const pad = Math.max(0.5, (Math.max(...all) - Math.min(...all)) * 0.04), lo = Math.min(...all) - pad, hi = Math.max(...all) + pad;
@@ -903,7 +904,7 @@ function renderLab(r) {
     (r.luck_text ? '<p class="lab-luck' + (r.luck_pct >= 5 ? " warn" : "") + '">' + esc(r.luck_text) + "</p>" : "") +
     '<p class="lab-used">' + esc(labUsed(r)) + '</p><p class="wt-key" aria-hidden="true"><span><i class="lv sell"></i>Yours</span><span><i class="lv buy"></i>Usual</span><span><i class="hold"></i>Buy &amp; hold</span><span><i class="zero"></i>0%</span></p>' +
     '<table class="t lab-t num" role="table" aria-label="Your settings against the usual ones"><thead role="rowgroup"><tr role="row">' + th("Period") + th("Return", "l") + th("Yours") + th("Usual") + th("Buy &amp; hold") + '</tr></thead><tbody role="rowgroup">' +
-    r.periods.map((p) => '<tr role="row"><th scope="row" role="rowheader"><b>' + esc(p.label) + "</b><small>" + esc(p.span + " from " + longDate.format(toMs(p.from))) + '</small></th><td role="cell" class="l lp-c">' + labPlot(p, lo, hi) + "</td>" +
+    r.periods.map((p) => '<tr role="row"><th scope="row" role="rowheader"><b>' + esc(p.label) + "</b><small>" + esc(p.span + " from " + longDate.format(toMs(p.from) + 864e5)) + '</small></th><td role="cell" class="l lp-c">' + labPlot(p, lo, hi) + "</td>" +
       labCell("Yours", p.yours, p.hold_return_pct) + labCell("Usual", p.usual, p.hold_return_pct) + '<td role="cell" data-l="Buy &amp; hold"><b>' + esc(signedPct(p.hold_return_pct)) + "</b></td></tr>").join("") + "</tbody></table>" +
     '<p class="foot">' + esc(r.warning) + "</p>");
 }

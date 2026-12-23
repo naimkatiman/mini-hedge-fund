@@ -353,6 +353,20 @@ class DemoEngineTest(unittest.TestCase):
             again = make_demo_engine(Path(tmp) / "second", now=1_797_000_030.0)
             self.assertEqual(again.snapshot()["backtest"], state["backtest"])  # deterministic
 
+    def test_lab_covers_the_same_days_as_the_replay(self):
+        """Regression: the lab began 15 days before the replay, so holding had two different results on one page."""
+        with tempfile.TemporaryDirectory() as tmp:
+            engine = make_demo_engine(tmp, now=1_797_000_030.0)
+            replay = engine.snapshot()["backtest"]
+            usual = {row["id"]: row["return_pct"] for row in replay["strategies"]}
+            for robot, settings in [("trend1d", {}), ("trend1d", {"fast": "10", "slow": "30"}),
+                                    ("trend1d", {"slow": "200"}), ("breakout1d", {"high_days": "100"})]:
+                whole, first, second = engine.lab(robot, settings)["periods"]
+                self.assertEqual((whole["from"], whole["to"], whole["bars"]), (replay["from"], replay["to"], replay["bars"]))
+                self.assertEqual(whole["hold_return_pct"], replay["benchmark_return_pct"])
+                self.assertEqual(whole["usual"]["return_pct"], usual[robot])
+                self.assertEqual((first["from"], first["to"], second["to"]), (whole["from"], second["from"], whole["to"]))
+
     def test_thread_start_and_stop(self):
         with tempfile.TemporaryDirectory() as tmp:
             engine = make_demo_engine(tmp, tick=False)

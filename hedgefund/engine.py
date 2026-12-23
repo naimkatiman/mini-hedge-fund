@@ -400,6 +400,7 @@ class Engine:
         with self._lock:
             symbols = list(self.symbols)
             capital, fee, slippage = self.portfolio.starting_capital, self.portfolio.fee, self.portfolio.slippage
+            strategies = list(self.strategies)
             candles = {s: list(self._slow.get((s, DAY), [])) for s in symbols}
         if not any(candles.values()):
             cached = self._lab_candles
@@ -414,7 +415,7 @@ class Engine:
                     raise LabError("can't download daily candles right now; check the price sources with --doctor")
                 self._lab_candles = cached = (now, fetched)
             candles = cached[1]
-        result = run_lab(candles, robot_id, settings, capital, fee, slippage)
+        result = run_lab(candles, robot_id, settings, capital, fee, slippage, fund=strategies)
         newest = max((rows[-1].t for rows in candles.values() if rows), default=0)
         with self._lock:
             if self._lab_tries.get("day") != newest:  # new prices start a new count
