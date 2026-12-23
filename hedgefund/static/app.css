@@ -170,6 +170,7 @@ main { display: block; outline: none; }
 .ghost, .cur { visibility: hidden; }
 .chart[data-mode="scrub"] .cur, .chart[data-mode="play"] .cur { visibility: visible; }
 .chart[data-mode="play"] .end { visibility: hidden; }
+.stage:has(.chart[data-mode="play"]) .chart-key b { visibility: hidden; }
 .readout { position: absolute; left: 0; top: 0; display: grid; grid-template-columns: auto auto auto; gap: 2px 14px; padding: 8px 12px; background: var(--page); border: 1px solid var(--line-2); border-radius: 4px; font-size: 14px; pointer-events: none; white-space: nowrap; }
 .readout .d { grid-column: 1 / -1; font-weight: 600; }
 .readout b, .readout .dl { text-align: right; font-weight: 500; }
