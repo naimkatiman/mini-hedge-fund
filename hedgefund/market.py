@@ -38,6 +38,10 @@ KRAKEN_HISTORY_URL = "https://api.kraken.com/0/public/OHLC?pair={pair}&interval=
 KRAKEN_TICKER_URL = "https://api.kraken.com/0/public/Ticker?pair={pairs}"
 COINBASE_CANDLES_URL = "https://api.exchange.coinbase.com/products/{product}/candles?granularity=900"
 COINBASE_HISTORY_URL = "https://api.exchange.coinbase.com/products/{product}/candles?granularity={seconds}"
+# Binance's public market-data mirror: no key, and reachable from many networks that block the others
+BINANCE_KLINES_URL = "https://data-api.binance.vision/api/v3/klines?symbol={pair}&interval={interval}&limit={limit}"
+BINANCE_INTERVALS = {900: "15m", 3_600: "1h", 14_400: "4h", 86_400: "1d"}
+BINANCE_LIMIT = 720  # the same number of candles Kraken returns, so replays cover the same span
 SWISSQUOTE_URL = "https://forex-data-feed.swissquote.com/public-quotes/bboquotes/instrument/XAU/USD"
 TWELVE_DATA_URL = (
     "https://api.twelvedata.com/time_series?symbol=XAU/USD&interval=15min"
@@ -98,15 +102,16 @@ class SymbolSpec:
     kraken_pair: str
     kraken_key: str  # Kraken renames some pairs in responses, e.g. XBTUSD -> XXBTZUSD
     coinbase_product: str | None
+    binance_pair: str | None = None  # priced in USDT, a dollar stablecoin that usually trades within 0.1% of USD
 
 
 SYMBOLS = {
-    "BTC": SymbolSpec("BTC", "BTC/USD", "XBTUSD", "XXBTZUSD", "BTC-USD"),
-    "ETH": SymbolSpec("ETH", "ETH/USD", "ETHUSD", "XETHZUSD", "ETH-USD"),
-    "SOL": SymbolSpec("SOL", "SOL/USD", "SOLUSD", "SOLUSD", "SOL-USD"),
-    "GOLD": SymbolSpec("GOLD", "Gold (PAXG)", "PAXGUSD", "PAXGUSD", None),
+    "BTC": SymbolSpec("BTC", "BTC/USD", "XBTUSD", "XXBTZUSD", "BTC-USD", "BTCUSDT"),
+    "ETH": SymbolSpec("ETH", "ETH/USD", "ETHUSD", "XETHZUSD", "ETH-USD", "ETHUSDT"),
+    "SOL": SymbolSpec("SOL", "SOL/USD", "SOLUSD", "SOLUSD", "SOL-USD", "SOLUSDT"),
+    "GOLD": SymbolSpec("GOLD", "Gold (PAXG)", "PAXGUSD", "PAXGUSD", None, "PAXGUSDT"),
 }
-SOURCE_LABELS = {"kraken": "Kraken", "coinbase": "Coinbase", "twelvedata": "Twelve Data",
+SOURCE_LABELS = {"kraken": "Kraken", "coinbase": "Coinbase", "binance": "Binance", "twelvedata": "Twelve Data",
                  "swissquote": "Swissquote", "demo": "Demo"}
 
 
@@ -203,6 +208,21 @@ def parse_coinbase_candles(payload) -> list[Candle]:
     return sorted(candles, key=lambda candle: candle.t)
 
 
+def parse_binance_klines(payload, seconds: int, now: float) -> list[Candle]:
+    """Binance rows are [open time ms, open, high, low, close, volume, close time ms, ...], oldest first.
+    Only candles that have closed by ``now`` are kept."""
+    if isinstance(payload, dict):
+        raise FeedError(str(payload.get("msg") or "unexpected response"))
+    if not isinstance(payload, list):
+        raise FeedError("unexpected response")
+    try:
+        candles = [Candle(int(r[0]) // 1000, float(r[1]), float(r[2]), float(r[3]), float(r[4]), float(r[5]))
+                   for r in payload]
+    except (TypeError, ValueError, IndexError) as exc:
+        raise FeedError("malformed candle rows") from exc
+    return [candle for candle in candles if candle.t + seconds + CLOSE_MARGIN_SECONDS <= now]
+
+
 def parse_swissquote(payload, now: float) -> Reference:
     """Mid of the first platform's first spread profile; stale when older than one hour."""
     try:
@@ -276,6 +296,7 @@ class MarketFeed:
         self._ohlc_failures: dict[str, int] = {}
         self._on_coinbase: set[str] = set()  # price and candles from Coinbase
         self._candles_on_coinbase: set[str] = set()  # only candles from Coinbase
+        self._on_binance: set[str] = set()  # the last price or candles came from Binance (last resort)
         self._twelvedata_cache: tuple[float, list[Candle]] | None = None  # (fetched at, rows)
         self._events: list[tuple[str, str]] = []
 
@@ -285,6 +306,8 @@ class MarketFeed:
     def source(self, symbol: str) -> str:
         if self._uses_twelvedata(symbol):
             return "twelvedata"
+        if symbol in self._on_binance:
+            return "binance"
         on_coinbase = symbol in self._on_coinbase or symbol in self._candles_on_coinbase
         return "coinbase" if on_coinbase else "kraken"
 
@@ -333,6 +356,25 @@ class MarketFeed:
         product = SYMBOLS[symbol].coinbase_product
         return check_fresh(parse_coinbase_candles(self._fetch(COINBASE_CANDLES_URL.format(product=product))), now)
 
+    def _binance(self, symbol: str, seconds: int, now: float) -> list[Candle]:
+        """Closed Binance candles (the last resort after Kraken and Coinbase). Raises FeedError."""
+        pair = SYMBOLS[symbol].binance_pair
+        if not pair:
+            raise FeedError("not listed")
+        url = BINANCE_KLINES_URL.format(pair=pair, interval=BINANCE_INTERVALS[seconds], limit=BINANCE_LIMIT)
+        return parse_binance_klines(self._fetch(url), seconds, now)
+
+    def _binance_used(self, symbol: str) -> None:
+        if symbol not in self._on_binance:
+            self._on_binance.add(symbol)
+            self._events.append(("warning", f"Kraken and Coinbase are unreachable for {symbol}; using Binance prices "
+                                            "(in USDT, usually within 0.1% of USD)"))
+
+    def _primary_used(self, symbol: str) -> None:
+        if symbol in self._on_binance:
+            self._on_binance.discard(symbol)
+            self._events.append(("info", f"{symbol} is off Binance again"))
+
     def _twelvedata_rows(self) -> tuple[float, list[Candle]]:
         """(fetched at, rows). Cached for 5 minutes, but never across a 15-minute boundary."""
         now = self._clock()
@@ -362,6 +404,7 @@ class MarketFeed:
                 if symbol in parsed:
                     quotes[symbol] = parsed[symbol]
                     self._ticker_ok(symbol)
+                    self._primary_used(symbol)
                     continue
                 self._ticker_failed(symbol)
                 errors[symbol] = f"Kraken: {kraken_error}"
@@ -369,8 +412,17 @@ class MarketFeed:
                     try:
                         quotes[symbol] = quote_from_candles(self._coinbase_candles(symbol, now), now)
                         del errors[symbol]
+                        self._primary_used(symbol)
+                        continue
                     except Exception as exc:
                         errors[symbol] += f"; Coinbase: {describe_error(exc)}"
+                try:
+                    candles = check_fresh(self._binance(symbol, TIMEFRAME, now), now)
+                    quotes[symbol] = quote_from_candles(candles, now)
+                    del errors[symbol]
+                    self._binance_used(symbol)
+                except Exception as exc:
+                    errors[symbol] += f"; Binance: {describe_error(exc)}"
         for symbol in symbols:
             if self._uses_twelvedata(symbol):
                 try:
@@ -386,19 +438,31 @@ class MarketFeed:
             if self._uses_twelvedata(symbol):
                 fetched_at, rows = self._twelvedata_rows()
                 return closed_candles(rows, fetched_at)  # closed when fetched, not just closed by now
+        except Exception as exc:
+            raise FeedError(f"Twelve Data: {describe_error(exc)}") from exc
+        try:
             if symbol in self._on_coinbase:
-                return closed_candles(self._coinbase_candles(symbol, now), now)
-            try:
-                candles = parse_kraken_ohlc(self._fetch(KRAKEN_OHLC_URL.format(pair=SYMBOLS[symbol].kraken_pair)))
-            except Exception:
-                self._ohlc_failed(symbol)
-                if symbol not in self._candles_on_coinbase:
-                    raise
-                return closed_candles(self._coinbase_candles(symbol, now), now)
-            self._ohlc_ok(symbol)
+                candles = closed_candles(self._coinbase_candles(symbol, now), now)
+            else:
+                try:
+                    candles = parse_kraken_ohlc(self._fetch(KRAKEN_OHLC_URL.format(pair=SYMBOLS[symbol].kraken_pair)))
+                except Exception:
+                    self._ohlc_failed(symbol)
+                    if symbol not in self._candles_on_coinbase:
+                        raise
+                    candles = closed_candles(self._coinbase_candles(symbol, now), now)
+                else:
+                    self._ohlc_ok(symbol)
+            self._primary_used(symbol)
             return candles
         except Exception as exc:
-            raise FeedError(f"{SOURCE_LABELS[self.source(symbol)]}: {describe_error(exc)}") from exc
+            primary = f"{SOURCE_LABELS['coinbase' if symbol in self._on_coinbase else 'kraken']}: {describe_error(exc)}"
+        try:
+            candles = check_fresh(self._binance(symbol, TIMEFRAME, now), now)
+        except Exception as exc:
+            raise FeedError(f"{primary}; Binance: {describe_error(exc)}") from exc
+        self._binance_used(symbol)
+        return candles
 
     def reference(self, symbol: str) -> Reference | None:
         """Swissquote XAU/USD spot for GOLD (comparison only); None for other symbols."""
@@ -423,14 +487,18 @@ class MarketFeed:
             return [candle for candle in rows if candle.t + seconds + CLOSE_MARGIN_SECONDS <= now]
         except Exception as exc:
             kraken_error = describe_error(exc)
+        failed = f"Kraken: {kraken_error}"
         if spec.coinbase_product and seconds in COINBASE_GRANULARITIES:
             try:
                 url = COINBASE_HISTORY_URL.format(product=spec.coinbase_product, seconds=seconds)
                 rows = parse_coinbase_candles(self._fetch(url))
                 return [candle for candle in rows if candle.t + seconds + CLOSE_MARGIN_SECONDS <= now]
             except Exception as exc:
-                raise FeedError(f"Kraken: {kraken_error}; Coinbase: {describe_error(exc)}") from exc
-        raise FeedError(f"Kraken: {kraken_error}")
+                failed += f"; Coinbase: {describe_error(exc)}"
+        try:
+            return self._binance(symbol, seconds, now)
+        except Exception as exc:
+            raise FeedError(f"{failed}; Binance: {describe_error(exc)}") from exc
 
 
 # ----- demo feed -----

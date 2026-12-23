@@ -498,11 +498,13 @@ class Engine:
                                  "other markets keep trading")
             else:
                 self._status = "running"
-                fallbacks = [s for s in self.symbols if self.feed.source(s) == "coinbase"]
+                backups = {name: [s for s in self.symbols if self.feed.source(s) == name]
+                           for name in ("coinbase", "binance")}
+                notes = [f"{', '.join(symbols)} via {SOURCE_LABELS[name]}" for name, symbols in backups.items() if symbols]
                 if self.mode == "demo":
                     self._message = "DEMO: synthetic prices, no network"
-                elif fallbacks:
-                    self._message = f"All markets live ({', '.join(fallbacks)} via Coinbase fallback)"
+                elif notes:
+                    self._message = f"All markets live ({'; '.join(notes)} backup)"
                 else:
                     self._message = "All markets live"
         self._last_update = now

@@ -207,13 +207,17 @@ and never touches it. If the strategies cannot beat this, they are not adding va
 
 All feeds are public and need no key or account.
 
-| Market | Where the price comes from | Backup | Notes |
-|--------|----------------------------|--------|-------|
-| BTC/USD | Kraken | Coinbase | Coinbase is used after 3 Kraken failures in a row (prices and candles are counted separately) |
-| ETH/USD | Kraken | Coinbase | |
-| SOL/USD | Kraken | Coinbase | |
-| Gold (PAXG) | Kraken PAX Gold | none | Swissquote XAU/USD spot shown beside it as a reference only ("market closed" at weekends, "unavailable" if the feed fails) |
+| Market | Where the price comes from | Backups, in order | Notes |
+|--------|----------------------------|-------------------|-------|
+| BTC/USD | Kraken | Coinbase, then Binance | Coinbase takes over after 3 Kraken failures in a row (prices and candles are counted separately). Binance fills any gap straight away |
+| ETH/USD | Kraken | Coinbase, then Binance | |
+| SOL/USD | Kraken | Coinbase, then Binance | |
+| Gold (PAXG) | Kraken PAX Gold | Binance | Swissquote XAU/USD spot shown beside it as a reference only ("market closed" at weekends, "unavailable" if the feed fails) |
 | Gold (XAU/USD), optional | Twelve Data | none | Only if you set `TWELVE_DATA_API_KEY` (free key); replaces the PAXG price. The daily robots still decide on PAXG's daily candles |
+
+Binance prices come from its public market-data site (`data-api.binance.vision`) and are in USDT, a
+dollar stablecoin that usually trades within 0.1% of the US dollar. It is only used when Kraken
+and Coinbase can't be reached, which happens on some networks and in some countries.
 
 Each card on the dashboard shows which source is active. If a feed is down, the dashboard says so;
 prices are never invented. A price more than 30 minutes old (for example a cached Coinbase page)

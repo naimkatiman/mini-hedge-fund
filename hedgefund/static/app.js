@@ -98,7 +98,7 @@ const fullFmt = new Intl.DateTimeFormat(undefined, { month: "short", day: "numer
 const clockFmt = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
 const fullTime = (iso) => { const t = toMs(iso); return t == null ? "\u2013" : fullFmt.format(t); };
 const agoTag = (iso) => '<time datetime="' + esc(iso) + '" data-ago="' + esc(iso) + '" title="' + esc(fullTime(iso)) + '">' + esc(ago(iso)) + "</time>";
-const SOURCE_LABELS = { kraken: "Kraken", coinbase: "Coinbase fallback", demo: "Demo", twelvedata: "Twelve Data", twelve_data: "Twelve Data", swissquote: "Swissquote" };
+const SOURCE_LABELS = { kraken: "Kraken", coinbase: "Coinbase fallback", binance: "Binance backup (USDT)", demo: "Demo", twelvedata: "Twelve Data", twelve_data: "Twelve Data", swissquote: "Swissquote" };
 const sourceLabel = (s) => SOURCE_LABELS[s] || (s ? String(s).charAt(0).toUpperCase() + String(s).slice(1) : "Unknown source");
 /** "synthetic" in demo mode: demo data is never described as real. */
 function dataWord(d) { return d && d.mode === "demo" ? "synthetic" : "real"; }
@@ -1908,7 +1908,7 @@ function bindActivity() {
 
 function renderFooter() {
   const d = ui.data;
-  $("footer-src").textContent = d.mode === "demo" ? "Demo: synthetic prices" : "Kraken, Coinbase, Swissquote prices";
+  $("footer-src").textContent = d.mode === "demo" ? "Demo: synthetic prices" : "Kraken, Coinbase, Binance, Swissquote prices";
   // the version and start time stay one hover away
   $("footer-meta").textContent = "";
   $("footer-src").title = "v" + (d.version || "?") + (d.account && d.account.inception ? ", fund started " + fullTime(d.account.inception) : "");
