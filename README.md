@@ -129,6 +129,17 @@ and posts. On the dashboard, **Save as picture** under the table does the same a
 with Coinbase as the backup for hourly and daily candles. They are refreshed every 6 hours and never touch
 your paper fund.
 
+
+### Try your own settings
+
+Under the table, **Try your own settings** replays a daily robot with your rules (say a 10-day and
+30-day average instead of 20 and 50) beside its usual ones and holding, on the same days, fees
+and slippage. It also splits the replay in half: settings that win in only one half were most
+likely fitted to those prices. Nothing you try touches the paper fund.
+
+The same replay is at `http://127.0.0.1:8765/api/lab?robot=trend1d&fast=10&slow=30` while the
+fund is running; `/api/lab` on its own lists every setting and its limits.
+
 ## Trade alerts on your phone (optional)
 
 Get a message every time the paper fund trades, with the reason and where the fund stands
