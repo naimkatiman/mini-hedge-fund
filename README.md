@@ -84,9 +84,9 @@ Within about 10 seconds:
    buying and holding, so you have a result straight away.
 3. **A live paper fund** with $10,000 that keeps trading forward, checking prices every minute.
    This is the honest test: does the replay hold up on prices it has never seen?
-4. **Strategy cards** with profit or loss, win rate, number of trades, the worst fall, and the replay
+4. **A strategy table** with profit or loss, win rate, number of trades, the worst fall, and the replay
    result beside the live result.
-5. **Market cards** for BTC, ETH, SOL and GOLD: price, change over the last 24 hours (measured
+5. **A market table** for BTC, ETH, SOL and GOLD: price, change over the last 24 hours (measured
    from the candle 24 hours back, the same way for every source), a small chart, and what the robots made there.
 6. **Open positions, a trade list** with the reason for every trade (download as CSV), and an
    activity feed.
@@ -275,7 +275,7 @@ Binance prices come from its public market-data site (`data-api.binance.vision`)
 dollar stablecoin that usually trades within 0.1% of the US dollar. It is only used when Kraken
 and Coinbase can't be reached, which happens on some networks and in some countries.
 
-Each card on the dashboard shows which source is active. If a feed is down, the dashboard says so;
+Each market on the dashboard shows which source is active. If a feed is down, the dashboard says so;
 prices are never invented. A price more than 30 minutes old (for example a cached Coinbase page)
 is shown as stale and is never traded on.
 

@@ -45,7 +45,7 @@ hedgefund/notify.py          # optional trade alerts: Telegram bot or chat webho
 hedgefund/store.py           # SQLite persistence
 hedgefund/engine.py          # Engine: loop thread, snapshot, pub/sub, reset
 hedgefund/server.py          # ThreadingHTTPServer: dashboard + JSON + SSE
-hedgefund/static/index.html  # the dashboard (single file, vanilla JS, inline CSS, SVG charts)
+hedgefund/static/            # the dashboard: index.html, app.css, ES modules (no library), Barlow fonts
 tests/test_*.py              # unittest, offline only (fixtures, no network)
 .github/workflows/ci.yml
 README.md, LICENSE, pyproject.toml, .gitignore, docs/DESIGN.md
@@ -283,35 +283,46 @@ runs them on their own thread at start and every 6 hours (10 minutes after a fai
 the poll thread and never on the paper fund. `--long-replay` prints the same table and exits.
 A strategy "beats" buy-and-hold in a period when its sleeve's return is higher than buy-and-hold's.
 
-## Dashboard (static/index.html): make it lovable
+## Dashboard (static/): a fund fact sheet
 
-Single file, vanilla JS, inline CSS, hand-rolled SVG charts. Dark by default with a light theme via
-`prefers-color-scheme`. Connects to `/api/stream` (EventSource) and falls back to polling
-`/api/state` every 10 s; shows a reconnecting badge if the stream drops.
+`index.html`, `app.css`, `app.js`, `chart.js` (the main chart) and `surface.js` (the map of any two dates), plain
+ES modules, no library, no build step, no external request. Text is set in Barlow from `static/fonts/`
+(SIL Open Font License, `OFL.txt` beside it). Deep teal on white; green and red mean gain and loss and
+nothing else, always with a sign or an arrow. Light and dark follow the system, and a button overrides.
+Connects to `/api/stream` (EventSource) and falls back to polling `/api/state` every 10 s; says it is
+reconnecting if the stream drops.
 
 Top to bottom:
-1. **Header**: name, a LIVE dot (green pulsing when running, amber degraded, red error, purple DEMO),
-   "Updated 12s ago · next in 48s" countdown, PAPER MONEY badge.
-2. **Hero answer** (the problem, answered in one sentence): big equity number, return %, and a
-   sentence like "Your strategies are **beating** buy-and-hold by 1.2 points since Dec 18" or
-   "**trailing** ...". Until the live fund is a month old (a day for 15-minute robots), show the backtest verdict instead, with the live numbers as a
-   neutral "too early to tell" line (early on the gap is mostly buy-and-hold's entry fees).
-3. **Equity chart**: fund vs buy-and-hold line, toggle Live / replay, hover crosshair tooltip
-   with time + both values, responsive.
-4. **Strategy cards** (one per strategy): plain-English description, P&L, return, win rate, trades,
-   exposure bar, replay result beside the live result, current params.
-5. **Markets row**: card per symbol with price, 24h change, sparkline, source label (Kraken /
-   Coinbase fallback / Demo), indicator readout in words ("Trend: up", "z-score -0.4: near average"),
-   gold card shows Swissquote spot reference + basis + "market closed" when stale, warming-up progress.
-6. **Open positions** table and **Trade blotter** (side colored, reason column, realized P&L), with
-   "Download CSV".
-7. **Activity feed** (events) and a footer: "Paper trading for learning. Not financial advice.
-   Data: Kraken, Coinbase, Swissquote public feeds." + "Reset fund" button (confirm dialog in-page,
-   not `window.confirm`).
-Empty states are friendly and explain what happens next ("No trades yet: Trend Following waits for
-EMA 20 to cross EMA 50. Last check 12s ago."). Numbers use tabular figures, thousands separators,
-green/red with +/- signs AND arrows (never color alone). Keyboard reachable, `aria-live` on the
-hero number, works at 360px wide, no layout shift on updates, no external requests.
+1. **Header band**: name, links to each section, one status word (Live, Starting, Demo, degraded, error,
+   reconnecting), "Paper money", theme button. On phones the links are a bar at the bottom.
+2. **A switch**: the replay and the live paper fund are different results, so everything under the switch shows one
+   of them. Until the live fund is a month old (a day for 15-minute robots) the page opens on the replay, and
+   the live fund says "too early to tell" (early on the gap is mostly buy-and-hold's entry fees).
+3. **Answer**: the fund's value divided by buy-and-hold's, minus one, as one number, with a sentence that says so
+   ("The fund ended with 20.07% less money than holding"). Beside it: end value, return and worst fall of both.
+4. **Chart**: return since the start, fund against buy-and-hold, zero line, the gap tinted ("Fund ahead", "Fund
+   behind") and labelled in dollars. Point, drag or use the arrow keys to read a day; "Play from the start"
+   draws it over time. "Against hold" picks the whole fund or one robot. On a phone the names and the gap are a
+   key above the plot, so no words cover a line. The period and its terms are said once, under the chart.
+5. **Any two dates** (one step away): a flat map, first date across and second date up, coloured and signed by
+   whether the fund ended ahead of or behind holding between them. Dragging or "Tilt to 3D" turns the same
+   figures into heights over a sheet at zero. Two sliders and a table give them without the picture.
+6. **Strategies** (result, trades, closed-trade bars, Details) and **periods** (the long replays, saved as a picture).
+   Under the periods, folded away, **Try your own settings** (the lab): the settings on the left; on the right the
+   verdict, the count of tries with its luck figure, and yours, the usual settings and holding on one scale. Hidden on
+   a published record, which has no running fund to ask.
+7. **Live paper fund**: its own tinted band, leading with what can be concluded yet, then value, return and costs.
+8. **What the robots are waiting for**: each paper robot's own rule, closest first, with its level drawn from the
+   price now (above it to the right, below it to the left). It follows the live fund because it is about the live
+   robots, not the replay.
+9. **Trades** (a timeline per market with one named lane per robot, or the log with reasons and CSV), **markets**
+   (robots' result, price, 24 hours, and the quote status: once when all agree, else per market) and the footer with "Reset" (on a published record, the day-by-day record and how to check it).
+
+Choices of what is shown are tinted when chosen; actions are outlined buttons.
+
+A quote says which of these it is: live, demo, "Stale" (market closed or an old quote), "Fetch failed" (the
+request failed) or waiting for its first price. Empty states say what happens next. Tabular figures,
+keyboard reachable, 44 px touch targets, works at 360 px wide, reduced motion respected.
 
 ## Tests (unittest, offline)
 

@@ -91,14 +91,22 @@ def verdict(fund_return: float, benchmark_return: float, seconds: float) -> str:
     return f"Over the last {span} the fund returned {fund_return:+.2f}% vs buy-and-hold {benchmark_return:+.2f}%."
 
 
+def settled_times(times: list[int], strategies: list[Strategy]) -> list[int]:
+    """The candle times left to replay once these strategies have had their warm-up."""
+    warmup = WARMUP_MULTIPLE * max(strategy.warmup for strategy in strategies)
+    return times[warmup:] if len(times) - warmup >= MIN_SETTLED_BARS else times
+
+
 def run_backtest(candles_by_symbol: dict[str, list[Candle]], strategies: list[Strategy], capital: float,
                  fee: float = TAKER_FEE, slippage: float = SLIPPAGE, bars: int = BACKTEST_BARS,
-                 timeframe: int = TIMEFRAME, label: str = "15m", keep_curves: bool = False) -> dict | None:
+                 timeframe: int = TIMEFRAME, label: str = "15m", keep_curves: bool = False,
+                 start: int | None = None) -> dict | None:
     """Replay the last ``bars`` candle times. Earlier candles serve as warm-up history.
 
     The first replayed bar gets at least 3x the longest strategy warm-up of history (153 candles
     for EMA 50), so its averages are settled like the live ones; with 719 Kraken candles that
-    leaves about 6 days. The verdict states the span actually replayed.
+    leaves about 6 days. The verdict states the span actually replayed. ``start`` replays from that
+    candle time instead, whatever the warm-up.
     Returns the State JSON ``backtest`` object (plus a ``trades`` list), or None without data.
     """
     symbols = [symbol for symbol, candles in candles_by_symbol.items() if candles]
@@ -107,9 +115,7 @@ def run_backtest(candles_by_symbol: dict[str, list[Candle]], strategies: list[St
     portfolio = Portfolio(capital, [s.id for s in strategies], symbols, fee, slippage)
     benchmark = Benchmark(capital, symbols, fee, slippage)
     times = sorted({candle.t for symbol in symbols for candle in candles_by_symbol[symbol]})
-    warmup = WARMUP_MULTIPLE * max(strategy.warmup for strategy in strategies)
-    if len(times) - warmup >= MIN_SETTLED_BARS:
-        times = times[warmup:]
+    times = settled_times(times, strategies) if start is None else [t for t in times if t >= start]
     times = times[-bars:]
     cursor = {symbol: 0 for symbol in symbols}
     curve: list[tuple[float, float, float]] = []

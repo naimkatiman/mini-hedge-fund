@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import copy
 
-from .backtest import run_backtest
+from .backtest import run_backtest, settled_times
 from .luck import best_of, luck
 from .market import DAY, Candle
 from .robustness import span_words
@@ -86,19 +86,23 @@ def _until(candles: dict[str, list[Candle]], end: int) -> dict[str, list[Candle]
 
 
 def run_lab(candles: dict[str, list[Candle]], robot_id: str, settings: dict, capital: float,
-            fee: float, slippage: float) -> dict:
-    """The lab's answer: the whole replay and its two halves, yours against the usual settings."""
+            fee: float, slippage: float, fund: list[Strategy] | None = None) -> dict:
+    """The lab's answer: the whole replay and its two halves, yours against the usual settings.
+
+    It covers the same days as the replay of ``fund`` (the fund's own robots), whatever the settings
+    tried, so holding and the usual settings have one result on the page."""
     usual = ROBOTS[robot_id]()
     yours: Strategy = ROBOTS[robot_id](**settings)
     yours = copy.copy(yours)
     yours.id = f"{robot_id}-yours"  # both run in one replay, so they need their own sleeves
     pair = [yours, usual]
 
+    times = sorted({c.t for rows in candles.values() for c in rows})
     luck_single = [None]
 
-    def one(rows, bars, label):
-        result = run_backtest(rows, pair, capital, fee, slippage, bars=bars, timeframe=DAY, label="1d",
-                              keep_curves=label == "Whole replay")
+    def one(rows, start, label):
+        result = run_backtest(rows, pair, capital, fee, slippage, bars=ALL_BARS, timeframe=DAY, label="1d",
+                              keep_curves=label == "Whole replay", start=start)
         if result and "sleeve_curves" in result:
             luck_single[0] = luck(result["sleeve_curves"][yours.id])
         if result is None:
@@ -107,14 +111,14 @@ def run_lab(candles: dict[str, list[Candle]], robot_id: str, settings: dict, cap
                 "span": span_words(result["bars"] * DAY), "hold_return_pct": result["benchmark_return_pct"],
                 "yours": _sleeve(result, yours.id), "usual": _sleeve(result, usual.id)}
 
-    whole = one(candles, ALL_BARS, "Whole replay")
-    if whole is None:
+    if not times:
         raise LabError("there are no daily candles to replay yet; try again in a minute")
-    times = sorted({c.t for rows in candles.values() for c in rows})
+    start = settled_times(times, fund or pair)[0]
+    whole = one(candles, start, "Whole replay")
     half = whole["bars"] // 2
     middle = times[-half] if half else times[-1]
-    halves = [one(_until(candles, middle), whole["bars"] - half, "First half"),
-              one(candles, half, "Second half")] if half >= 30 else []
+    halves = [one(_until(candles, middle), start, "First half"),
+              one(candles, middle, "Second half")] if half >= 30 else []
     periods = [whole] + [p for p in halves if p]
     return {
         "robot": robot_id,
@@ -144,6 +148,10 @@ def count_tries(result: dict, tried: dict) -> dict:
     lead = f"Best of {tries} tries" if best else f"One of {tries} tries"
     if tries == 1:
         lead = "One try"
+    if f"{abs(mine):.1f}" == "0.0":  # no trades, or a gain or loss too small to show
+        result["luck_text"] = (f"{lead} on these prices. They ended about where they started (0.0%), "
+                               "which is too little to tell apart from luck.")
+        return result
     if mine <= 0:
         result["luck_text"] = f"{lead} on these prices. They lost money, so there is no edge here to tell apart from luck."
         return result
