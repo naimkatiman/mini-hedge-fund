@@ -2155,6 +2155,7 @@ if (STATIC) {
   $("hu-svg").setAttribute("href", "share-card.svg");
   // nothing on a published record can be changed: no reset, and the CSV is a file beside the page
   $("reset-btn").hidden = true;
+  $("ledger-note").hidden = false;
   document.querySelectorAll('a[href="/api/export.csv"]').forEach((a) => a.setAttribute("href", "trades.csv"));
 } else {
   bindReset();

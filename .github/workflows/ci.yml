@@ -52,6 +52,12 @@ jobs:
       - name: Check-up in demo mode
         run: python fund.py --doctor --demo --data-dir ./tmpdata-doctor
 
+      - name: Export a demo record and verify it
+        run: |
+          python fund.py --demo --export ./tmpsite --data-dir ./tmpdata-ledger --no-browser
+          python fund.py --verify --data-dir ./tmpdata-ledger
+          python fund.py --verify ./tmpsite/ledger.jsonl
+
       - name: Installed package smoke run
         run: |
           python -m pip install .
