@@ -77,7 +77,7 @@ svg path, svg circle { vector-effect: non-scaling-stroke; }
 .mode.st-demo, .mode.st-warn, .conn { color: var(--band-warn); }
 .mode.st-err { color: var(--band-err); }
 .mode.st-err .dot, .mode.st-warn .dot { border-radius: 0; }
-.icon-btn { display: grid; place-items: center; width: 44px; height: 44px; margin-right: -12px; background: none; border: 0; cursor: pointer; color: var(--band-2); }
+.icon-btn { flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin-right: -12px; background: none; border: 0; cursor: pointer; color: var(--band-2); }
 .icon-btn:hover { color: #fff; }
 
 /* ---------- controls ---------- */
@@ -296,7 +296,7 @@ dialog::backdrop { background: rgba(8, 20, 20, 0.45); }
   .st-bar { gap: 8px 12px; } .st-bar button { padding: 0 11px; } .st-bar .btn .w { display: none; } .st-bar .btn .n { display: inline; }
 }
 @media (max-width: 900px) {
-  .st-bar { gap: 8px; } .st-bar .spacer { display: none; } .st-bar .seg button { padding: 0 9px; } #pairs-btn { margin-left: auto; }
+  .st-bar { gap: 8px; } .st-bar .spacer { display: none; } .st-bar .seg button { padding: 0 9px; } #pairs-btn { margin-left: auto; } .st-bar .btn { min-width: 44px; }
   .st-bar .chips { flex-wrap: wrap; } .st-bar .chips button { white-space: normal; } #pairs-btn svg { display: none; }
   .topbar .wrap { gap: 10px; } .nav { margin-left: 0; } .nav a { padding: 0 7px; }
   .h-num { font-size: 60px; }
@@ -361,7 +361,14 @@ dialog::backdrop { background: rgba(8, 20, 20, 0.45); }
   footer { margin-top: 48px; } footer .wrap { align-items: flex-start; }
   .toast { bottom: 76px; width: max-content; }
 }
-@media (max-width: 380px) { #play svg { display: none; } }
+@media (max-width: 480px) {
+  /* a dropped connection adds a third label: the name takes two lines so all of them fit */
+  .topbar:has(#conn:not([hidden])) .wrap { gap: 6px; } .topbar:has(#conn:not([hidden])) .bname { white-space: normal; width: min-content; min-width: 84px; line-height: 1.15; } .topbar:has(#conn:not([hidden])) .paper-b { padding-left: 6px; }
+}
+@media (max-width: 380px) {
+  #play svg { display: none; }
+  .topbar .wrap { gap: 4px; } .bname { font-size: 16px; } .mode, .paper-b, .conn { gap: 5px; font-size: 13px; }
+}
 @media (max-height: 480px) and (min-width: 701px) {
   .topbar .wrap { height: 48px; } .hero { padding: 10px 0 8px; } .h-num { font-size: 52px; } .chart { height: 260px; }
 }

@@ -358,7 +358,7 @@ function drawMain() {
         gapText: cls === "flat" ? "Level" : "Gap " + money(gap, { sign: true, dp: 0 }), gapCls: cls },
     });
   }
-  setText($("chart-hint"), solo ? "Only the end result of a robot on its own is recorded, so it is marked at the right edge without a line." : "Point, drag or use the arrow keys to read any day.");
+  setText($("chart-hint"), solo ? "Only the end result of a robot on its own is recorded, so it is marked at the right edge without a line. The faint line is the whole fund." : "Point, drag or use the arrow keys to read any day.");
   showMoment();
 }
 /** Paint the current mode: at rest the whole period, else the crosshair and its reading. */
@@ -411,7 +411,7 @@ function renderChips() {
 
 // ---------- the chart: direct handling ----------
 function stopPlay() { cancelAnimationFrame(hero.raf); hero.raf = 0; playLabel(false); }
-function playLabel(on) { setHtml($("play").querySelector("span"), on ? "Stop" : '<span class="w">Replay from the start</span><span class="n">Play</span>'); $("play").setAttribute("aria-label", on ? "Stop the replay" : "Play: replay from the start"); $("play").setAttribute("aria-pressed", String(on)); }
+function playLabel(on) { $("play").querySelector("path").setAttribute("d", on ? "M4 4h8v8H4z" : "M4.5 2.8v10.4L13 8z"); setHtml($("play").querySelector("span"), on ? "Stop" : '<span class="w">Replay from the start</span><span class="n">Play</span>'); $("play").setAttribute("aria-label", on ? "Stop the replay" : "Play: replay from the start"); $("play").setAttribute("aria-pressed", String(on)); }
 function play() {
   if (hero.mode === "play") { release(); return; }
   if (!hero.pts.length) return;
