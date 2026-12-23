@@ -697,7 +697,10 @@ function renderStrategies() {
     })() + "</div>" + (kind === "replay" && bt.account && bt.account.trades > periodTrades(kind).length ? '<p class="foot">Closed trades among the latest ' + periodTrades(kind).length + " of " + bt.account.trades + " replay trades.</p>" : "");
   ui.stratClosed = Object.fromEntries(rows.map((x) => [x.s.id, x.closed.slice(-TB_MAX)]));
   if (!box._pops) { box.innerHTML = '<div class="tab-in"></div><div class="pops"></div>'; box._h = null; box._pops = true; }
-  setHtml(box.firstChild, html); // the popovers live beside the table, so an open one survives an update
+  const focus = document.activeElement && document.activeElement.closest("#strategies .btns button");
+  const target = (b) => b.dataset.solo || b.getAttribute("popovertarget");
+  const changed = setHtml(box.firstChild, html); // the popovers live beside the table, so an open one survives an update
+  if (changed && focus) { const b = [...box.querySelectorAll(".btns button")].find((x) => target(x) === target(focus)); if (b) b.focus({ preventScroll: true }); }
   const ids = rows.map((x) => x.s.id).sort().join(",");
   const pops = box.lastChild;
   if (pops._ids !== ids) { pops.innerHTML = rows.map(({ s }) => '<div class="pop" popover id="pop-' + esc(s.id) + '"></div>').join(""); pops._ids = ids; }

@@ -285,6 +285,14 @@ class PageAndJsonTests(ServerTestCase):
                     self.assertTrue(mode_aware or rest.startswith(" money") or "not real" in line,
                                     "%s line %d calls data real without checking the mode: %s" % (name, number, line.strip()))
 
+    def test_strategy_table_gives_keyboard_focus_back_after_an_update(self):
+        """Regression: each new figure replaced the table, and focus on "Details" or "Show on chart" was lost."""
+        script = (Path(server.STATIC_DIR) / "app.js").read_text(encoding="utf-8")
+        body = script.split("function renderStrategies(", 1)[1].split("\n}", 1)[0]
+        before, after = body.split("setHtml(box.firstChild, html)", 1)
+        self.assertIn('document.activeElement.closest("#strategies .btns button")', before)
+        self.assertIn(".focus(", after)
+
     def test_page_makes_no_external_requests(self):
         for path in ["/"] + ["/static/" + name for name in PAGE_FILES if name != "index.html"]:
             status, _, body = self.request("GET", path)
