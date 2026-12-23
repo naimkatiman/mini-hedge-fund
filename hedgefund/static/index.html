@@ -107,6 +107,19 @@
         <button type="button" class="btn" id="hu-png">Save as picture</button>
         <a class="btn ghost" id="hu-svg" href="/api/share-card.svg" download="mini-hedge-fund-long-replay.svg">SVG</a>
       </div>
+      <details class="lab" id="lab">
+        <summary>Try your own settings</summary>
+        <p class="lab-lede muted">Change a robot's rules and replay it on the same daily prices, beside its usual settings and holding.</p>
+        <form class="lab-form" id="lab-form">
+          <label class="lab-f"><span>Robot</span><select id="lab-robot"></select></label>
+          <div class="lab-fields" id="lab-fields"></div>
+          <div class="lab-acts">
+            <button type="submit" class="btn" id="lab-run">Replay</button>
+            <button type="button" class="btn ghost" id="lab-usual">Usual settings</button>
+          </div>
+        </form>
+        <div class="lab-out" id="lab-out" aria-live="polite"></div>
+      </details>
     </div>
   </section>
 

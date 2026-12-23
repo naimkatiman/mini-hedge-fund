@@ -110,7 +110,8 @@ class Engine:
         self._long_errors: dict[str, str] = {}
         self._long_at: float | None = None
         self._long_thread: threading.Thread | None = None
-        self._long_wake = threading.Event()  # set by reset() to recompute straight away
+        self._long_wake = threading.Event()
+        self._lab_candles: tuple[float, dict] | None = None  # daily candles fetched for the lab  # set by reset() to recompute straight away
 
         self._status = "starting"
         self._message = "Loading market data"
@@ -383,6 +384,36 @@ class Engine:
         """The candle size most of the fund trades on (the slowest, on a tie)."""
         sizes = [s.timeframe for s in self.strategies] or [TIMEFRAME]
         return max(set(sizes), key=lambda seconds: (sizes.count(seconds), seconds))
+
+    # ----- the strategy lab -----
+
+    def lab(self, robot_id: str, raw_settings: dict[str, str]) -> dict:
+        """Replay a daily robot with other settings beside its usual ones (raises LabError).
+
+        Uses the daily candles the fund already holds; a fund on the 15-minute robots fetches them
+        once an hour. Read-only: the paper fund is never touched."""
+        from .lab import LabError, parse_settings, run_lab
+
+        settings = parse_settings(robot_id, raw_settings)
+        now = self._clock()
+        with self._lock:
+            symbols = list(self.symbols)
+            capital, fee, slippage = self.portfolio.starting_capital, self.portfolio.fee, self.portfolio.slippage
+            candles = {s: list(self._slow.get((s, DAY), [])) for s in symbols}
+        if not any(candles.values()):
+            cached = self._lab_candles
+            if not cached or now - cached[0] > 3600:
+                fetched = {}
+                for symbol in symbols:
+                    try:
+                        fetched[symbol] = self.feed.history(symbol, DAY)
+                    except Exception:
+                        continue
+                if not fetched:
+                    raise LabError("can't download daily candles right now; check the price sources with --doctor")
+                self._lab_candles = cached = (now, fetched)
+            candles = cached[1]
+        return run_lab(candles, robot_id, settings, capital, fee, slippage)
 
     def _replay(self, strategies: list[Strategy], seconds: int) -> dict | None:
         candles = {symbol: list(self._candles_for(symbol, seconds)) for symbol in self.symbols}

@@ -1342,6 +1342,71 @@ function renderHoldsUp() {
   setHtml($("hu-foot"), esc(foot.join(" ")));
   $("hu-share").hidden = rb.pending || !periods.length;
 }
+// ---------- the strategy lab ----------
+const lab = { form: null, busy: false };
+const labName = (id) => STRAT_NAMES[id] || id;
+function labFields(robot, values) {
+  const fields = (lab.form && lab.form[robot]) || [];
+  setHtml($("lab-fields"), fields.map((f) =>
+    '<label class="lab-f"><span>' + esc(f.label) + '</span><input type="number" inputmode="decimal" name="' + esc(f.key) +
+    '" min="' + f.min + '" max="' + f.max + '" step="' + f.step + '" value="' + esc(String(values && f.key in values ? values[f.key] : f.default)) +
+    '" required></label>').join(""));
+}
+async function openLab() {
+  if (lab.form) return;
+  try {
+    const res = await fetch("/api/lab", { cache: "no-store" });
+    lab.form = (await res.json()).robots || {};
+  } catch (err) {
+    setHtml($("lab-out"), '<p class="down">' + esc("Couldn't reach the fund to load the settings.") + "</p>");
+    return;
+  }
+  const robots = Object.keys(lab.form);
+  setHtml($("lab-robot"), robots.map((id) => '<option value="' + esc(id) + '">' + esc(labName(id)) + "</option>").join(""));
+  labFields(robots[0]);
+}
+function labCell(row, hold) {
+  if (!row) return '<span role="cell" class="muted">\u2013</span>';
+  const cls = row.return_pct > hold ? "up" : "down";
+  return '<span role="cell" class="hu-c" title="' + esc(row.trades + " trades, worst fall " + signedPct(row.max_drawdown_pct)) + '"><b class="' + cls + '">' +
+    esc(signedPct(row.return_pct)) + '</b><small class="muted">' + esc(row.trades + " trades") + "</small></span>";
+}
+function renderLab(r) {
+  const head = '<div class="hu-row hu-hd" role="row"><span role="columnheader">Period</span><span role="columnheader">Yours</span>' +
+    '<span role="columnheader">Usual</span><span role="columnheader">Hold</span></div>';
+  const rows = r.periods.map((p) => '<div class="hu-row" role="row"><span role="rowheader" class="hu-p"><b>' + esc(p.label) + '</b><small class="muted">' +
+    esc(p.span) + "</small></span>" + labCell(p.yours, p.hold_return_pct) + labCell(p.usual, p.hold_return_pct) +
+    '<span role="cell" class="hu-c"><b class="' + direction(p.hold_return_pct, 2) + '">' + esc(signedPct(p.hold_return_pct)) + "</b></span></div>").join("");
+  setHtml($("lab-out"), '<p class="lab-verdict">' + esc(r.verdict) + "</p>" +
+    '<div class="hu-grid lab-grid" role="table" aria-label="Your settings against the usual ones">' + head + rows + "</div>" +
+    '<p class="hu-foot muted">' + esc(r.warning) + "</p>");
+}
+async function runLab(e) {
+  e.preventDefault();
+  if (lab.busy) return;
+  const robot = $("lab-robot").value, params = new URLSearchParams({ robot });
+  $("lab-fields").querySelectorAll("input").forEach((input) => params.set(input.name, input.value));
+  lab.busy = true;
+  $("lab-run").disabled = true;
+  setHtml($("lab-out"), '<p class="muted">Replaying\u2026</p>');
+  try {
+    const res = await fetch("/api/lab?" + params.toString(), { cache: "no-store" });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.error || "HTTP " + res.status);
+    renderLab(body);
+  } catch (err) {
+    setHtml($("lab-out"), '<p class="down">' + esc(sentence("Couldn't replay: " + (err && err.message ? err.message : "the fund did not answer"))) + "</p>");
+  } finally {
+    lab.busy = false;
+    $("lab-run").disabled = false;
+  }
+}
+function bindLab() {
+  $("lab").addEventListener("toggle", () => { if ($("lab").open) openLab(); });
+  $("lab-robot").addEventListener("change", () => { labFields($("lab-robot").value); setHtml($("lab-out"), ""); });
+  $("lab-usual").addEventListener("click", () => { labFields($("lab-robot").value); setHtml($("lab-out"), ""); });
+  $("lab-form").addEventListener("submit", runLab);
+}
 /** The long replays as a 1200x630 PNG: the server's SVG card, drawn onto a canvas in the browser. */
 async function savePicture() {
   const btn = $("hu-png");
@@ -2066,6 +2131,8 @@ bindStrategies();
 bindMarkets();
 bindActivity();
 $("hu-png").addEventListener("click", savePicture);
+if (STATIC) $("lab").hidden = true;  // the lab needs the running fund
+else bindLab();
 if (STATIC) {
   $("hu-svg").setAttribute("href", "share-card.svg");
   // nothing on a published record can be changed: no reset, and the CSV is a file beside the page

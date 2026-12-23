@@ -38,6 +38,7 @@ hedgefund/backtest.py        # replay strategies over candles -> result dict
 hedgefund/robustness.py      # long replays on 1h, 4h and 1d candles, and their honest summary
 hedgefund/export.py          # --export DIR: the dashboard as static files (public track record)
 hedgefund/sharecard.py       # the long replays as a 1200x630 SVG (dashboard download, --export, --card)
+hedgefund/lab.py             # the strategy lab: a daily robot with other settings beside its usual ones (/api/lab)
 hedgefund/doctor.py          # --doctor: plain-words check-up of Python, folder, port, clock and price sources
 hedgefund/notify.py          # optional trade alerts: Telegram bot or chat webhook, off the poll thread
 hedgefund/store.py           # SQLite persistence
