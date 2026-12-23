@@ -282,7 +282,7 @@ A strategy "beats" buy-and-hold in a period when its sleeve's return is higher t
 
 ## Dashboard (static/): a fund fact sheet
 
-`index.html`, `app.css`, `app.js`, `chart.js` (the main chart) and `surface.js` (the 3D view), plain
+`index.html`, `app.css`, `app.js`, `chart.js` (the main chart) and `surface.js` (the map of any two dates), plain
 ES modules, no library, no build step, no external request. Text is set in Barlow from `static/fonts/`
 (SIL Open Font License, `OFL.txt` beside it). Deep teal on white; green and red mean gain and loss and
 nothing else, always with a sign or an arrow. Light and dark follow the system, and a button overrides.
@@ -299,8 +299,9 @@ Top to bottom:
 3. **Chart**: return since the start, fund against buy-and-hold, zero line, the gap tinted and labelled in
    dollars. Point, drag or use the arrow keys to read a day; "Replay from the start" draws it over time.
    Buttons switch replay / live and the whole fund / one robot.
-4. **Any two dates in 3D** (one step away): height is the fund against holding between a start date and an
-   end date. Two sliders and a table give the same numbers without the picture.
+4. **Any two dates** (one step away): a flat map, first date across and second date up, coloured and signed by
+   whether the fund ended ahead of or behind holding between them. Dragging or "Tilt to 3D" turns the same
+   figures into heights over a sheet at zero. Two sliders and a table give them without the picture.
 5. **Live paper fund**, **strategies** (result, trades, closed-trade bars, Details), **periods** (the long
    replays, saved as a picture), **trades** (a timeline per market, or the log with reasons and CSV),
    **markets** (price, 24 hours, quote status, robots' result) and the footer with "Reset".

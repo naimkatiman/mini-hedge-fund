@@ -168,6 +168,11 @@ main { display: block; outline: none; }
 .pairs { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px 40px; align-items: start; }
 .pairs canvas { display: block; width: 100%; height: clamp(320px, calc(100vh - 440px), 500px); touch-action: pan-y; cursor: grab; }
 .pairs canvas:active { cursor: grabbing; }
+.pairs-key { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 4px 0 8px; font-size: 14px; }
+.pairs-key span { display: inline-flex; align-items: center; gap: 6px; } .pairs-key small { font-size: inherit; color: var(--text-2); }
+.pairs-key i { width: 18px; height: 18px; font: 600 14px/18px Barlow, sans-serif; text-align: center; color: var(--text); }
+.pairs-key .ahead { background: color-mix(in srgb, var(--up) 45%, var(--page)); } .pairs-key .behind { background: color-mix(in srgb, var(--down) 45%, var(--page)); }
+.pairs-key .level { height: 0; border-top: 2px solid var(--text); }
 .pairs-side p { margin: 6px 0 12px; color: var(--text-2); font-size: 14px; }
 .pairs-side label { display: block; font-weight: 500; }
 .pairs-side output { float: right; font-weight: 400; }
@@ -244,6 +249,7 @@ main { display: block; outline: none; }
 .act-h { display: flex; align-items: center; gap: 16px; padding: 8px 0; }
 .tl-key { display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: var(--s); color: var(--text-2); padding: 4px 0 8px; }
 .tl-key > span { display: inline-flex; align-items: center; gap: 6px; }
+@media (min-width: 701px) { .tl-key .swipe { display: none; } }
 .tl-key .k { display: inline-grid; place-items: center; width: 11px; height: 11px; }
 .tl-key .k svg { width: 100%; }
 .k.up, .k.down { color: var(--down); } .k.up { color: var(--up); }
@@ -343,7 +349,7 @@ dialog::backdrop { background: rgba(8, 20, 20, 0.45); }
   .chart { height: 260px; }
   #chart-svg text { font-size: 13px; } #chart-svg text.v { font-size: 15px; }
   .readout { font-size: 13px; padding: 6px 10px; gap: 1px 10px; }
-  .pairs { grid-template-columns: minmax(0, 1fr); } .pairs canvas { height: 300px; } .pairs .btns .btn { flex: 1; padding: 0 6px; }
+  .pairs { grid-template-columns: minmax(0, 1fr); } .pairs canvas { height: 330px; } .pairs .btns .btn { flex: 1; padding: 0 6px; }
   .sec { padding-top: 44px; }
   .facts { grid-template-columns: 1fr 1fr; gap: 12px 16px; }
   .t th, .t td { padding-left: 10px; }
@@ -357,7 +363,12 @@ dialog::backdrop { background: rgba(8, 20, 20, 0.45); }
   .mkts .qt { grid-column: 1 / 2; text-align: left; } .mkts .rob { grid-column: 2 / 4; font-weight: 500; }
   .mkts .rob::before { content: attr(data-l); display: block; font-size: var(--s); font-weight: 400; color: var(--text-2); }
   .act-h .btn span { display: none; } .act-h .btn { width: 44px; padding: 0; } .act-h { gap: 8px; } .act-h .seg button { padding: 0 11px; }
-  .tl { --id: 42px; --net: 72px; }
+  /* one line for the market and its result, then the full-width track; the whole block scrolls sideways on its own */
+  #act-body { overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: thin; }
+  .tl { --id: 0px; --net: 0px; }
+  .tl-row { grid-template-columns: minmax(48px, max-content) max-content 1fr; padding-top: 10px; }
+  .tl-id { position: sticky; left: 0; } .tl-net { grid-area: 1 / 2; position: sticky; left: 48px; }
+  .tl-track { grid-column: 1 / -1; grid-row: 2; touch-action: pan-x pan-y; }
   footer { margin-top: 48px; } footer .wrap { align-items: flex-start; }
   .toast { bottom: 76px; width: max-content; }
 }

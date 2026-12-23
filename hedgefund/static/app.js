@@ -17,6 +17,7 @@ const $ = (id) => document.getElementById(id);
 
 const motionQuery = matchMedia("(prefers-reduced-motion: reduce)");
 const narrowQuery = matchMedia("(max-width: 640px)");
+const phoneQuery = matchMedia("(max-width: 700px)");
 let reduced = motionQuery.matches;
 
 const ui = {
@@ -520,8 +521,8 @@ async function togglePairs() {
   if (pairs.open && !pairs.view) {
     try {
       const mod = await import("./surface.js");
-      pairs.view = mod.createSurface($("pairs-canvas"), { font: "Barlow, 'Segoe UI', sans-serif", pct: signedPct, month: pairDate, onPick: (i, j) => setPair(i, j) });
-    } catch (err) { pairs.open = false; toast("Couldn't load the 3D view. The chart still has every figure."); }
+      pairs.view = mod.createSurface($("pairs-canvas"), { font: "Barlow, 'Segoe UI', sans-serif", pct: signedPct, month: pairDate, onPick: (i, j) => setPair(i, j), onView: pairsMode });
+    } catch (err) { pairs.open = false; toast("Couldn't load the map. The chart still has every figure."); }
   }
   if (pairs.open) { release(); hero.solo = null; }
   renderHero();
@@ -532,8 +533,8 @@ function renderPairs(ready) {
   btn.disabled = !can;
   btn.title = can ? "" : "Needs at least 12 recorded values";
   btn.setAttribute("aria-expanded", String(open));
-  setHtml(btn.querySelector("span"), open ? '<span class="w">Back to the chart</span><span class="n">Chart</span>' : '<span class="w">Any two dates in </span>3D');
-  btn.setAttribute("aria-label", open ? "Back to the chart" : "Compare any two dates in 3D");
+  setHtml(btn.querySelector("span"), open ? '<span class="w">Back to the chart</span><span class="n">Chart</span>' : '<span class="w">Any two dates</span><span class="n">Dates</span>');
+  btn.setAttribute("aria-label", open ? "Back to the chart" : "Any two dates: compare them on a map");
   $("pairs").hidden = !open;
   $("stage").classList.toggle("in-3d", open);
   if (!open) return;
@@ -543,6 +544,9 @@ function renderPairs(ready) {
     const n = pairs.model.dates.length, m = pairs.model;
     $("pairs-from").max = n - 2; $("pairs-to").max = n - 1;
     setText($("pairs-sum"), "The fund did better than holding in " + fmtNum(m.ahead, 0, 0) + " of " + fmtNum(m.pairs, 0, 0) + " pairs of dates (" + fmtNum((m.ahead / m.pairs) * 100, 0, 0) + "%), from " + n + " dates spread evenly over the period.");
+    let lo = 0, hi = 0;
+    for (const row of m.gap) for (const z of row) { lo = Math.min(lo, z); hi = Math.max(hi, z); }
+    setText($("pairs-hi"), hi > 0 ? "up to " + signedPct(hi, 0) : ""); setText($("pairs-lo"), lo < 0 ? "down to " + signedPct(lo, 0) : "");
     if (!sameView || n0 !== n) { pairs.i = 0; pairs.j = n - 1; }
   }
   setPair(pairs.i, pairs.j);
@@ -557,15 +561,33 @@ function setPair(i, j) {
   setHtml($("pairs-out"), '<dl class="num"><dt>Fund</dt><dd>' + delta(f, signedPct(f)) + "</dd><dt>Buy &amp; hold</dt><dd>" + delta(h, signedPct(h)) + "</dd><dt>Fund against hold</dt><dd>" + delta(gap, signedPct(gap)) + "</dd></dl>");
   pairs.view.setPick(i, j);
 }
+/** Flat map or tilted view: which buttons apply, and what the arrow keys do. */
+function pairsMode(flat) {
+  setText($("pairs-tilt"), flat ? "Tilt to 3D" : "Flat map");
+  document.querySelectorAll("#pairs [data-turn]").forEach((b) => { b.hidden = flat; });
+  $("pairs-canvas").setAttribute("aria-label", flat ? "Map of the fund against buy and hold between any two dates. Left and right arrow keys move the first date, up and down the second."
+    : "The same map tilted: height is the fund against buy and hold. Arrow keys turn it.");
+  setText($("pairs-foot"), (flat ? "Tap a spot to pick two dates, drag to tilt. " : "Height is the gap: green stands on the zero sheet, red hangs under it. Drag to turn. ") +
+    "Each value compares two recorded dates of the same run; it is not a fresh start on the first date.");
+}
 function bindPairs() {
   $("pairs-btn").addEventListener("click", togglePairs);
   $("pairs-from").addEventListener("input", (e) => { const i = +e.target.value; setPair(i, Math.max(i + 1, pairs.j)); });
   $("pairs-to").addEventListener("input", (e) => { const j = +e.target.value; setPair(Math.min(j - 1, pairs.i), j); });
   $("pairs").addEventListener("click", (e) => {
     const b = e.target.closest("[data-turn]");
-    if (b) { if (+b.dataset.turn) pairs.view.turn(+b.dataset.turn, 0); else pairs.view.reset(); }
+    if (b) pairs.view.turn(+b.dataset.turn, 0);
   });
+  $("pairs-tilt").addEventListener("click", () => pairs.view.show(!pairs.view.isFlat()));
   $("pairs-canvas").addEventListener("keydown", (e) => {
+    if (pairs.view.isFlat()) {
+      const s = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key], n = pairs.model.dates.length;
+      if (!s) return;
+      e.preventDefault();
+      const i = Math.max(0, Math.min(n - 2, pairs.i + s[0])), j = Math.max(1, Math.min(n - 1, pairs.j + s[1]));
+      if (i < j) setPair(i, j);
+      return;
+    }
     const t = { ArrowLeft: [-5, 0], ArrowRight: [5, 0], ArrowUp: [0, 5], ArrowDown: [0, -5] }[e.key];
     if (t) { e.preventDefault(); pairs.view.turn(t[0], t[1]); }
   });
@@ -935,10 +957,15 @@ function periodStats(kind) {
 }
 const MARK = { up: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.5L11 10.5H1z"/></svg>', down: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 10.5L11 1.5H1z"/></svg>' };
 /** Width of a timeline track in pixels, for clustering markers that would overlap. */
-function trackWidth() {
-  const tr = document.querySelector("#act-body .tl-track");
-  if (tr && tr.clientWidth) return tr.clientWidth;
-  return Math.max(160, ($("act-body").clientWidth || 1000) - (narrowQuery.matches ? 128 : 176));
+function trackWidth(list, span) {
+  const room = $("act-body").clientWidth || 1000;
+  if (!phoneQuery.matches) return Math.max(160, room - 176);
+  // on a phone the track is longer than the screen and scrolls: long enough to tell most neighbouring trades apart
+  const last = {}, gaps = [];
+  for (const t of list) { const k = t.symbol + "|" + isLow(t.strategy), ms = toMs(t.time); if (last[k] != null && ms > last[k]) gaps.push(ms - last[k]); last[k] = ms; }
+  gaps.sort((a, b) => a - b);
+  const need = gaps.length ? (18 / gaps[Math.floor(gaps.length / 5)]) * span : 0;
+  return Math.round(Math.max(room - 18, Math.min(room * 4.5, need)));
 }
 function timeline(kind) {
   const d = ui.data, bt = d.backtest;
@@ -962,7 +989,7 @@ function timeline(kind) {
   list.forEach((t) => { if (!syms.includes(t.symbol)) syms.push(t.symbol); });
   const openPos = new Set((d.positions || []).map((p) => p.strategy + "|" + p.symbol));
   // markers closer than this (in time) share one count
-  const minGap = (18 / trackWidth()) * span;
+  const trackPx = trackWidth(list, span), minGap = (18 / trackPx) * span;
   // a sell's marker grows with what it realized (one scale for every row), so the trades that mattered stand out
   const maxPnl = Math.max(1, ...list.filter((t) => t.side === "sell" && isNum(t.realized_pnl)).map((t) => Math.abs(t.realized_pnl)));
   const sellSize = (v) => Math.round(9 + 7 * Math.sqrt(Math.min(1, Math.abs(v) / maxPnl)));
@@ -997,17 +1024,19 @@ function timeline(kind) {
     ui.tlMarks[sym] = groups.map((g) => ({ t: (g.t0 + g.t1) / 2, low: g.low, items: g.items }));
     groups.forEach((g, i) => {
       const at = '" data-g="' + i + '" style="left:' + X((g.t0 + g.t1) / 2), lo = g.low ? " lo" : "";
-      if (g.items.length > 1) { track += '<i class="tl-m grp' + lo + at + '">' + g.items.length + "</i>"; return; }
-      const t = g.items[0], sell = t.side === "sell", res = sell && isNum(t.realized_pnl) ? direction(t.realized_pnl, 2) : "flat";
+      // one round trip too short to draw apart shows its result; only several results share a count
+      const sells = g.items.filter((t) => t.side === "sell");
+      if (g.items.length > 1 && sells.length !== 1) { track += '<i class="tl-m grp' + lo + at + '">' + g.items.length + "</i>"; return; }
+      const t = sells[0] || g.items[0], sell = t.side === "sell", res = sell && isNum(t.realized_pnl) ? direction(t.realized_pnl, 2) : "flat";
       track += '<i class="tl-m ' + (sell ? "sell " + res : "buy") + lo + at + (res !== "flat" ? ";--s:" + sellSize(t.realized_pnl) + "px" : "") + '">' + (MARK[res] || "") + "</i>";
     });
     const what = coinName(sym) + ": " + mine.length + (mine.length === 1 ? " trade" : " trades") + " shown" + (hasNet ? ", " + money(net, { sign: true, dp: 0 }) + " realized" : "");
     rows += '<div class="tl-row"><b class="tl-id">' + esc(coinName(sym)) + '</b><div class="tl-track" tabindex="0" role="group" data-sym="' + esc(sym) + '" aria-label="' + esc(what + ". Left and right arrow keys read each trade.") + '">' + track + "</div>" +
       '<span class="tl-net">' + (hasNet ? delta(net, money(net, { sign: true, dp: 0 }), 0) : "\u2013") + "</span></div>";
   }
-  const axis = '<div class="tl-axis"><div class="tl-ax">' + tickTimes(t0, t1, narrowQuery.matches ? 3 : 6).map((x) => '<span style="left:' + X(x.t) + '">' + esc(x.label) + "</span>").join("") +
+  const axis = '<div class="tl-axis"><div class="tl-ax">' + tickTimes(t0, t1, phoneQuery.matches ? Math.max(3, Math.round(trackPx / 120)) : 6).map((x) => '<span style="left:' + X(x.t) + '">' + esc(x.label) + "</span>").join("") +
     (kind === "live" ? '<span class="end" style="left:100%">Now</span>' : "") + "</div></div>";
-  return '<div class="tl num">' + rows + axis + '<div class="tl-play" hidden aria-hidden="true"></div></div>';
+  return '<div class="tl num"' + (phoneQuery.matches ? ' style="width:' + (trackPx + 18) + 'px"' : "") + ">" + rows + axis + '<div class="tl-play" hidden aria-hidden="true"></div></div>';
 }
 /** The main chart's moment, marked on the trades timeline while it is being read. */
 function updatePlayhead() {
@@ -1038,7 +1067,15 @@ function readTrade(track, index) {
     setHtml(tip, "<p>" + sideWord(t) + " <b>" + esc(coinName(t.symbol)) + "</b> " + pnl(t) + "</p><p>" + esc(who) + ": " + esc(signalTag(t.reason, t.side)) + "</p><p>" + esc(money(t.notional, { dp: 0 })) + " at " + esc(price(t.price)) + ", " + esc(tradeWhen(t.time)) + "</p>");
   }
   tip.hidden = false;
-  const card = tip.parentElement.getBoundingClientRect(), b = (el || track).getBoundingClientRect();
+  const box = $("act-body"), bb = box.getBoundingClientRect(), eb = (el || track).getBoundingClientRect();
+  if (el && (eb.left < bb.left || eb.right > bb.right)) box.scrollLeft += eb.left - bb.left - bb.width / 2;
+  placeTip();
+}
+/** The reading sits above its mark, and follows it while the track scrolls. */
+function placeTip() {
+  const tip = $("tl-tip"), el = document.querySelector("#act-body .tl-m.on");
+  if (tip.hidden || !el) return;
+  const card = tip.parentElement.getBoundingClientRect(), b = el.getBoundingClientRect();
   const x = Math.max(0, Math.min(card.width - tip.offsetWidth, b.left - card.left + b.width / 2 - tip.offsetWidth / 2));
   const above = b.top - card.top - tip.offsetHeight - 10;
   tip.style.transform = "translate(" + x.toFixed(0) + "px," + (above < 0 ? b.bottom - card.top + 10 : above).toFixed(0) + "px)";
@@ -1083,7 +1120,7 @@ function renderActivity() {
   const where = kind === "live" ? "Paper fund" : "Replay";
   setText($("act-stats"), st && isNum(st.trades) ? where + ": " + (st.trades > shown && shown ? "the latest " + shown + " of " + fmtNum(st.trades, 0, 0) + " trades" : fmtNum(st.trades, 0, 0) + (st.trades === 1 ? " trade" : " trades")) + "." : "");
   const lanes = strategies(), low = lanes.filter((s) => isLow(s.id)), high = lanes.filter((s) => !isLow(s.id));
-  setHtml($("act-key"), log ? "" : '<span><i class="k up">' + MARK.up + '</i>Sold at a profit</span><span><i class="k down">' + MARK.down + '</i>Sold at a loss</span><span><i class="k buy"></i>Bought</span><span><i class="k held"></i>Time held</span><span><i class="k grp">3</i>Several trades</span>' +
+  setHtml($("act-key"), log ? "" : '<span><i class="k up">' + MARK.up + '</i>Sold at a profit</span><span><i class="k down">' + MARK.down + '</i>Sold at a loss</span><span><i class="k buy"></i>Bought</span><span><i class="k held"></i>Time held</span><span><i class="k grp">3</i>Several trades</span><span class="swipe">Swipe sideways for earlier trades</span>' +
     (low.length && high.length ? "<span>Upper line " + esc(high.map(plainName).join(", ")) + ", lower line " + esc(low.map(plainName).join(", ")) + "</span>" : ""));
   let html = "", total = 0;
   if (log) {
@@ -1097,9 +1134,12 @@ function renderActivity() {
       (list.length ? '<table class="t log num" role="table"><thead role="rowgroup"><tr role="row">' + ["Trade", "Size", "Price", "Result", "Robot and rule", "When"].map((h) => '<th scope="col" role="columnheader"' + (h === "Robot and rule" ? ' class="l"' : "") + ">" + h + "</th>").join("") + '</tr></thead><tbody role="rowgroup">' + lim.map((t) => tradeRow(t, open.has(t))).join("") + "</tbody></table>" : '<p class="empty">No trades yet</p>') +
       (sorted.length ? '<h3>Engine log</h3><ul class="ev num">' + sorted.map((e) => "<li>" + agoTag(e.time) + (lv[e.level] ? '<b class="' + (e.level === "error" ? "down" : "warn") + '">' + lv[e.level] + "</b>" : "") + "<span>" + esc(e.message) + "</span></li>").join("") + "</ul>" : "");
   } else html = timeline(kind);
-  const body = $("act-body"), at = ui.tlAt, focus = document.activeElement && document.activeElement.closest("#act-body .tl-track") ? document.activeElement.dataset.sym : null;
+  const body = $("act-body"), at = ui.tlAt, fromEnd = body.dataset.kind === ui.tab ? body.scrollWidth - body.scrollLeft : 0, focus = document.activeElement && document.activeElement.closest("#act-body .tl-track") ? document.activeElement.dataset.sym : null;
   if (setHtml(body, html)) {
     readTrade(null);
+    // the newest trades first; an update keeps the place the reader scrolled to
+    body.dataset.kind = ui.tab;
+    body.scrollLeft = log ? 0 : body.scrollWidth - (fromEnd || body.clientWidth);
     if (focus) { const tr = body.querySelector('.tl-track[data-sym="' + focus + '"]'); if (tr) { tr.focus(); if (at) readTrade(tr, at.index); } }
     updatePlayhead();
   }
@@ -1141,6 +1181,8 @@ function bindActivity() {
     e.preventDefault();
     readTrade(tr, Math.max(0, Math.min(n, next)));
   });
+  body.addEventListener("pointercancel", leave);
+  body.addEventListener("scroll", placeTip, { passive: true });
   body.addEventListener("focusout", leave);
   let lastW = 0;
   new ResizeObserver(() => {

@@ -67,7 +67,7 @@
       <div class="seg chips" id="chips" role="group" aria-label="Each robot against buy and hold"></div>
       <span class="spacer"></span>
       <button type="button" class="btn" id="pairs-btn" aria-expanded="false" aria-controls="pairs">
-        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8l5.5 3.1v6.2L8 14.2l-5.5-3.1V4.9zM2.5 4.9L8 8l5.5-3.1M8 8v6.2"/></svg><span><span class="w">Any two dates in </span>3D</span>
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 13.5v-11h11zM2.5 6.2h7.3M6.2 2.5v7.3"/></svg><span><span class="w">Any two dates</span><span class="n">Dates</span></span>
       </button>
       <button type="button" class="btn" id="play" title="Replay the period from the start" aria-label="Play: replay from the start">
         <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 2.8v10.4L13 8z"></path></svg><span><span class="w">Replay from the start</span><span class="n">Play</span></span>
@@ -80,7 +80,10 @@
       <p class="chart-empty" id="chart-empty" hidden></p>
     </div>
     <div class="pairs" id="pairs" hidden>
-      <canvas id="pairs-canvas" tabindex="0" role="img" aria-describedby="pairs-sum" aria-label="Surface of the fund against buy and hold between any two dates. Arrow keys turn it."></canvas>
+      <div>
+        <p class="pairs-key"><span><i class="ahead">+</i>Ahead of hold <small id="pairs-hi"></small></span><span><i class="behind">−</i>Behind hold <small id="pairs-lo"></small></span><span><i class="level"></i>Level with hold</span></p>
+        <canvas id="pairs-canvas" tabindex="0" role="img" aria-describedby="pairs-sum" aria-label="Surface of the fund against buy and hold between any two dates."></canvas>
+      </div>
       <div class="pairs-side">
         <h3>Fund against hold between any two dates</h3>
         <p id="pairs-sum"></p>
@@ -88,11 +91,11 @@
         <label>To <output id="pairs-to-d" class="num"></output><input type="range" id="pairs-to" min="1" step="1"></label>
         <div id="pairs-out" aria-live="polite"></div>
         <div class="btns">
-          <button type="button" class="btn" data-turn="-15">Turn left</button>
-          <button type="button" class="btn" data-turn="15">Turn right</button>
-          <button type="button" class="btn" data-turn="0">Reset view</button>
+          <button type="button" class="btn" id="pairs-tilt">Tilt to 3D</button>
+          <button type="button" class="btn" data-turn="-15" hidden>Turn left</button>
+          <button type="button" class="btn" data-turn="15" hidden>Turn right</button>
         </div>
-        <p class="foot">Drag to turn, tap the surface to pick two dates. Each height compares recorded values on two dates of the same run; it is not a fresh start on the first date.</p>
+        <p class="foot" id="pairs-foot">Tap a spot to pick two dates, drag to tilt. Each value compares two recorded dates of the same run; it is not a fresh start on the first date.</p>
       </div>
     </div>
     <p class="hint" id="chart-hint">Point, drag or use the arrow keys to read any day.</p>
