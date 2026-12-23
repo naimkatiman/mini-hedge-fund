@@ -1003,7 +1003,9 @@ function timeline(kind) {
   const maxPnl = Math.max(1, ...list.filter((t) => t.side === "sell" && isNum(t.realized_pnl)).map((t) => Math.abs(t.realized_pnl)));
   const sellSize = (v) => Math.round(9 + 7 * Math.sqrt(Math.min(1, Math.abs(v) / maxPnl)));
   const names = (low) => strategies().filter((s) => isLow(s.id) === low).map(plainName).join(", ");
-  const lanes = "<span>" + esc(names(false)) + "</span><span>" + esc(names(true)) + "</span>", phone = phoneQuery.matches;
+  const lanes = "<span>" + esc(names(false)) + "</span><span>" + esc(names(true)) + "</span>";
+  // names stand beside their lanes; on a phone, or when one is too long for that column, above them
+  const stack = phoneQuery.matches || [false, true].some((low) => names(low).length > 19);
   let rows = "";
   for (const sym of syms) {
     const mine = list.filter((t) => t.symbol === sym);
@@ -1019,7 +1021,7 @@ function timeline(kind) {
     for (const sid of Object.keys(open)) {
       if (open[sid] != null && (kind === "replay" || openPos.has(sid + "|" + sym))) spans.push({ a: open[sid], b: t1, s: sid, open: true });
     }
-    let track = phone ? lanes : "";
+    let track = stack ? lanes : "";
     for (const sp of spans) track += '<i class="tl-span' + (sp.open ? " open" : "") + (isLow(sp.s) ? " lo" : "") + '" style="left:' + X(sp.a) + ";width:max(2px, calc(" + X(sp.b) + " - " + X(sp.a) + '))"></i>';
     // each robot has its own lane; within a lane, trades too close to tell apart become one mark
     const groups = [];
@@ -1044,11 +1046,11 @@ function timeline(kind) {
       track += '<i class="tl-m ' + (sell ? "sell " + res : "buy") + lo + at + (res !== "flat" ? ";--s:" + sellSize(t.realized_pnl) + "px" : "") + '">' + (MARK[res] || "") + "</i>";
     });
     const what = coinName(sym) + ": " + mine.length + (mine.length === 1 ? " trade" : " trades") + " shown" + (hasNet ? ", " + money(net, { sign: true, dp: 0 }) + " realized" : "");
-    rows += '<div class="tl-row"><div class="tl-id"><b>' + esc(coinName(sym)) + '</b><span class="tl-net">' + (hasNet ? delta(net, money(net, { sign: true, dp: 0 }), 0) : "\u2013") + "</span></div>" + (phone ? "" : '<div class="tl-lanes">' + lanes + "</div>") + '<div class="tl-track" tabindex="0" role="group" data-sym="' + esc(sym) + '" aria-label="' + esc(what + ". Left and right arrow keys read each trade.") + '">' + track + "</div></div>";
+    rows += '<div class="tl-row"><div class="tl-id"><b>' + esc(coinName(sym)) + '</b><span class="tl-net">' + (hasNet ? delta(net, money(net, { sign: true, dp: 0 }), 0) : "\u2013") + "</span></div>" + (stack ? "" : '<div class="tl-lanes">' + lanes + "</div>") + '<div class="tl-track" tabindex="0" role="group" data-sym="' + esc(sym) + '" aria-label="' + esc(what + ". Left and right arrow keys read each trade.") + '">' + track + "</div></div>";
   }
   const axis = '<div class="tl-axis"><div class="tl-ax">' + tickTimes(t0, t1, phoneQuery.matches ? Math.max(3, Math.round(trackPx / 120)) : 6).map((x) => '<span style="left:' + X(x.t) + '">' + esc(x.label) + "</span>").join("") +
     (kind === "live" ? '<span class="end" style="left:100%">Now</span>' : "") + "</div></div>";
-  return '<div class="tl num"' + (phoneQuery.matches ? ' style="width:' + (trackPx + 18) + 'px"' : "") + ">" + rows + axis + '<div class="tl-play" hidden aria-hidden="true"></div></div>';
+  return '<div class="tl num' + (stack ? " stack" : "") + '"' + (phoneQuery.matches ? ' style="width:' + (trackPx + 18) + 'px"' : "") + ">" + rows + axis + '<div class="tl-play" hidden aria-hidden="true"></div></div>';
 }
 /** The main chart's moment, marked on the trades timeline while it is being read. */
 function updatePlayhead() {
