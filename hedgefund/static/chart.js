@@ -71,7 +71,7 @@ function areaNotes(pts, xMax) {
  */
 export function drawChart(svg, m) {
   const W = m.width, H = m.height, narrow = W < 560, esc = m.esc;
-  const pad = narrow ? { l: 42, r: 16, t: 28, b: 28 } : { l: 56, r: 148, t: 30, b: 32 };
+  const pad = narrow ? { l: 42, r: 16, t: 10, b: 28 } : { l: 56, r: 148, t: 30, b: 32 };
   const x0 = pad.l, x1 = W - pad.r, y0 = pad.t, y1 = H - pad.b;
   const t0 = m.pts[0].t, t1 = m.pts[m.pts.length - 1].t, span = t1 - t0 || 1;
   const pctOf = (v) => (v / m.base - 1) * 100;
@@ -79,7 +79,7 @@ export function drawChart(svg, m) {
   for (const p of m.pts) { lo = Math.min(lo, pctOf(p.f), pctOf(p.h)); hi = Math.max(hi, pctOf(p.f), pctOf(p.h)); }
   if (m.solo) { lo = Math.min(lo, m.solo.ret); hi = Math.max(hi, m.solo.ret); }
   const range = Math.max(hi - lo, 0.2);
-  lo -= range * (narrow ? 0.12 : 0.05); hi += range * 0.05;
+  lo -= range * 0.05; hi += range * 0.05;
   const X = (t) => x0 + ((t - t0) / span) * (x1 - x0);
   const Y = (p) => y0 + ((hi - p) / (hi - lo)) * (y1 - y0);
   const step = axisStep(hi - lo, Math.max(3, Math.floor((y1 - y0) / 40)));
@@ -93,7 +93,7 @@ export function drawChart(svg, m) {
     const x = f1(X(tick.t));
     grid += '<line class="tick" x1="' + x + '" x2="' + x + '" y1="' + y1 + '" y2="' + (y1 + 5) + '"/><text class="ax" x="' + x + '" y="' + (y1 + 20) + '" text-anchor="middle">' + esc(tick.label) + "</text>";
   }
-  grid += '<line class="floor" x1="' + x0 + '" x2="' + x1 + '" y1="' + y1 + '" y2="' + y1 + '"/><text class="ax title" x="0" y="12">' + esc(m.axisTitle) + "</text>";
+  grid += '<line class="floor" x1="' + x0 + '" x2="' + x1 + '" y1="' + y1 + '" y2="' + y1 + '"/>' + (narrow ? "" : '<text class="ax title" x="0" y="12">' + esc(m.axisTitle) + "</text>");
 
   const pts = m.pts.map((p) => ({ x: X(p.t), f: Y(pctOf(p.f)), h: Y(pctOf(p.h)) }));
   // screen y grows downwards: the fund leads where its y is smaller
@@ -116,21 +116,13 @@ export function drawChart(svg, m) {
     const a = f1(Math.min(yf, yh)), b = f1(Math.max(yf, yh));
     end += '<path class="bracket ' + m.end.gapCls + '" d="M' + (bx - 5) + " " + a + "H" + bx + "V" + b + "H" + (bx - 5) + '"/>';
   }
-  if (narrow) {
-    // no room beside the plot: the upper line is named above both lines, the lower one below, the gap between them
-    const near = pts.filter((p) => p.x > x1 - 130), top = Math.min(yf, yh, ...near.map((p) => Math.min(p.f, p.h))), low = Math.max(yf, yh, ...near.map((p) => Math.max(p.f, p.h)));
-    const yTop = Math.max(y0 + 4, top - 9), yLow = Math.min(y1 - 6, low + 18), split = Math.abs(yf - yh) > 46;
-    const named = (r, y) => '<text class="in ' + r.cls + '" x="' + x1 + '" y="' + f1(y) + '" text-anchor="end">' + esc(r.a) + " <tspan>" + esc(r.b) + "</tspan></text>";
-    end += named(rows[0], yTop) + named(rows[2], yLow);
-    // two short lines beside the bracket cover less of the plot than one long one
-    const words = esc(rows[1].a).split(" "), mid = (yf + yh) / 2, row = (s, y) => '<text class="in ' + rows[1].cls + '" x="' + (x1 - 5) + '" y="' + f1(y) + '" text-anchor="end"><tspan>' + s + "</tspan></text>";
-    end += split && words[1] ? row(words[0], mid - 3) + row(words[1], mid + 14) : row(words.join(" "), yLow + 18 < y1 ? yLow + 18 : yTop - 18);
-  } else rows.forEach((r, i) => {
+  // on a phone the names and the gap stand in a key above the plot, so no words ever cover a line
+  if (!narrow) rows.forEach((r, i) => {
     end += '<g class="lab ' + r.cls + '">' + (r.b
       ? '<text x="' + lx + '" y="' + f1(at[i] - 4) + '">' + esc(r.a) + '</text><text class="v" x="' + lx + '" y="' + f1(at[i] + 13) + '">' + esc(r.b) + "</text>"
       : '<text class="v" x="' + lx + '" y="' + f1(at[i] + 5) + '">' + esc(r.a) + "</text>") + "</g>";
   });
-  if (!m.solo) end += areaNotes(pts, x1 - (narrow ? 140 : 0));
+  if (!m.solo) end += areaNotes(pts, x1);
   end += '<circle class="d-hold" cx="' + f1(x1) + '" cy="' + f1(yh) + '" r="3.5"/>' +
     (m.solo ? '<path class="d-solo" d="M' + f1(x1) + " " + f1(yf - 6) + "l6 6-6 6-6-6z" + '"/>' : '<circle class="d-fund" cx="' + f1(x1) + '" cy="' + f1(yf) + '" r="4"/>');
 

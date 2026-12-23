@@ -292,21 +292,22 @@ reconnecting if the stream drops.
 Top to bottom:
 1. **Header band**: name, links to each section, one status word (Live, Starting, Demo, degraded, error,
    reconnecting), "Paper money", theme button. On phones the links are a bar at the bottom.
-2. **Two tabs**: the replay and the live paper fund are different results, so everything under the tabs shows one
+2. **A switch**: the replay and the live paper fund are different results, so everything under the switch shows one
    of them. Until the live fund is a month old (a day for 15-minute robots) the page opens on the replay, and
    the live fund says "too early to tell" (early on the gap is mostly buy-and-hold's entry fees).
-3. **Answer**: the gap between the fund and buy-and-hold as one number, whose label names its source
-   ("18-month replay" or "Live paper fund"). Beside it: end value, return and worst fall of both.
+3. **Answer**: the fund's value divided by buy-and-hold's, minus one, as one number, with a sentence that says so
+   ("The fund ended with 20.07% less money than holding"). Beside it: end value, return and worst fall of both.
 4. **Chart**: return since the start, fund against buy-and-hold, zero line, the gap tinted ("Fund ahead", "Fund
    behind") and labelled in dollars. Point, drag or use the arrow keys to read a day; "Play from the start"
-   draws it over time. "Against hold" picks the whole fund or one robot.
+   draws it over time. "Against hold" picks the whole fund or one robot. On a phone the names and the gap are a
+   key above the plot, so no words cover a line. The period and its terms are said once, under the chart.
 5. **Any two dates** (one step away): a flat map, first date across and second date up, coloured and signed by
    whether the fund ended ahead of or behind holding between them. Dragging or "Tilt to 3D" turns the same
    figures into heights over a sheet at zero. Two sliders and a table give them without the picture.
 6. **Strategies** (result, trades, closed-trade bars, Details) and **periods** (the long replays, saved as a picture).
-7. **Live paper fund**: its own teal band, leading with what can be concluded yet, then value, return and costs.
+7. **Live paper fund**: its own tinted band, leading with what can be concluded yet, then value, return and costs.
 8. **Trades** (a timeline per market with one named lane per robot, or the log with reasons and CSV), **markets**
-   (robots' result, price, 24 hours, quote status) and the footer with "Reset".
+   (robots' result, price, 24 hours, and the quote status: once when all agree, else per market) and the footer with "Reset".
 
 Choices of what is shown are tinted when chosen; actions are outlined buttons.
 

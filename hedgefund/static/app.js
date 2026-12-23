@@ -16,7 +16,6 @@ const MINUS = "\u2212";
 const $ = (id) => document.getElementById(id);
 
 const motionQuery = matchMedia("(prefers-reduced-motion: reduce)");
-const narrowQuery = matchMedia("(max-width: 640px)");
 const phoneQuery = matchMedia("(max-width: 700px)");
 let reduced = motionQuery.matches;
 
@@ -293,7 +292,7 @@ function renderHero() {
     $("hero").className = "hero flat waiting";
     setText($("ov-h"), ui.view === "live" ? "Live paper fund against buy & hold" : "Fund against buy & hold");
     setHtml($("h-num"), '<span class="wait">' + words + "</span>");
-    setHtml($("h-verb"), ""); setHtml($("h-usd"), ""); setText($("h-note"), "");
+    setHtml($("h-verb"), ""); setText($("h-say"), ""); setHtml($("h-usd"), ""); setHtml($("chart-key"), ""); setText($("h-note"), "");
     const why = outage ? "No prices yet, so the replay cannot run." : ui.view === "live" ? "The chart starts with the next price check." : "Replaying " + dataWord(d) + " past prices.";
     setText($("verdict-sr"), why);
     setText($("chart-empty"), why);
@@ -331,7 +330,12 @@ function renderAnswer() {
   $("hero").className = "hero " + cls;
   setText($("ov-h"), questionWords(solo));
   setHtml($("h-num"), bigNumber(gap));
-  setHtml($("h-verb"), arrow(cls) + "<span>" + VERB_WORDS[cls] + "</span>" + (solo ? '<span class="wh">' + esc(plainName(solo.s)) + " alone</span>" : ""));
+  setHtml($("h-verb"), arrow(cls) + "<span>" + VERB_WORDS[cls] + "</span>" + "");
+  // the figure is one value divided by the other, not one return minus the other: say so in money
+  const who = solo ? plainName(solo.s) + " alone" : "The fund", more = cls === "up" ? "more" : "less";
+  setText($("h-say"), who + (live ? (solo ? " would have " : " has ") : solo ? " would have ended with " : " ended with ") + (cls === "flat" ? "as much money as holding." : fmtNum(Math.abs(gap), 2, 2) + "% " + more + " money than holding.") +
+    (live && !liveIsMeaningful(d) ? " Too early to tell: under " + youngWords(d) + " old, so this mostly measures entry fees." : ""));
+  setHtml($("chart-key"), "<span>Return</span>" + '<span class="f"><i class="sw"></i>' + esc(solo ? plainName(solo.s) : "Fund") + '</span><span><i class="sw"></i>Buy &amp; hold</span><b class="' + cls + '">' + (cls === "flat" ? "Level" : "Gap " + esc(money(value - last.h, { sign: true, dp: 0 }))) + "</b>");
   const bt = d.backtest || {};
   const fall = live ? (solo ? null : (d.account || {}).max_drawdown_pct) : solo ? (solo.r || {}).max_drawdown_pct : (bt.account || {}).max_drawdown_pct;
   const holdFall = live ? null : bt.benchmark_max_drawdown_pct;
@@ -340,8 +344,8 @@ function renderAnswer() {
   setHtml($("h-usd"), '<table class="t sum num" role="table" aria-label="Fund and buy and hold over the period"><thead role="rowgroup"><tr role="row"><td role="cell"></td><th scope="col" role="columnheader">' + (live ? "Value now" : "Ends at") + '</th><th scope="col" role="columnheader">Return</th><th scope="col" role="columnheader">Worst fall</th></tr></thead><tbody role="rowgroup">' +
     row("f", solo ? plainName(solo.s) : "Fund", value, fall) + row("h", "Buy & hold", last.h, holdFall) + "</tbody></table>");
   setText($("h-note"), live
-    ? "Live paper fund " + sinceWords(new Date(hero.pts[0].t).toISOString()) + ", fees and slippage included." + (liveIsMeaningful(d) ? "" : " Too early to tell: under " + youngWords(d) + " old, so this mostly measures entry fees.")
-    : "Replay of the last " + replaySpan(bt) + " of " + dataWord(d) + " prices, " + longDate.format(hero.pts[0].t) + " to " + longDate.format(last.t) + ", from " + money(hero.base, { dp: 0 }) + ". Fees and slippage included.");
+    ? "Live paper fund " + sinceWords(new Date(hero.pts[0].t).toISOString()) + ", fees and slippage included."
+    : dataWord(d).replace(/^./, (c) => c.toUpperCase()) + " prices, " + longDate.format(hero.pts[0].t) + " to " + longDate.format(last.t) + ", from " + money(hero.base, { dp: 0 }) + ". Fees and slippage included.");
 }
 function drawMain() {
   const box = $("chart"), w = Math.floor(box.clientWidth), h = Math.floor(box.clientHeight);
@@ -390,14 +394,11 @@ function renderMini() {
 function renderControls() {
   const d = ui.data, live = $("view-live"), rep = $("view-replay"), span = replaySpan(d.backtest);
   live.disabled = liveCount(d) < 2;
-  const began = d.account && d.account.inception;
   live.title = liveCount(d) < 2 ? "The live paper fund's history starts with the next update" : "The live paper fund since it started" + (liveIsMeaningful(d) ? "" : " (under " + youngWords(d) + " old: mostly entry fees so far)");
   rep.disabled = !replayReady(d);
   const tag = replayTag();
   setText($("act-replay"), tag);
-  const past = replayReady(d) ? d.backtest.equity_curve : null, day = (p) => longDate.format(toMs(p.t));
-  setHtml(rep, "<b>" + esc(tag) + "</b><span>Past prices" + (past ? '<span class="w">, ' + esc(day(past[0]) + " to " + day(past[past.length - 1])) + "</span>" : "") + "</span>");
-  setHtml(live, "<b>Live paper fund</b><span>" + (live.disabled || !began ? "Starting" : esc(sinceWords(began).replace(/^./, (c) => c.toUpperCase())) + (liveIsMeaningful(d) ? "" : '<span class="w">, too early to tell</span>')) + "</span>");
+  setText(rep, tag);
   $("act-replay").title = "Trades from the replay of the last " + span;
   rep.title = "The last " + span + " of " + dataWord(d) + " prices, replayed with the same code, fees and slippage";
   live.setAttribute("aria-pressed", String(ui.view === "live"));
@@ -501,7 +502,7 @@ function bindHero() {
 /** Date labels: whole days on a week, round hours on a day. */
 function tickTimes(t0, t1, max) {
   const H = 3600e3, span = t1 - t0;
-  const steps = [H, 2 * H, 3 * H, 6 * H, 12 * H, 24 * H, 48 * H, 72 * H, 120 * H, 168 * H, 336 * H, 728 * H, 1456 * H, 2184 * H, 2912 * H, 4368 * H, 8736 * H];
+  const steps = [H / 12, H / 6, H / 4, H / 2, H, 2 * H, 3 * H, 6 * H, 12 * H, 24 * H, 48 * H, 72 * H, 120 * H, 168 * H, 336 * H, 728 * H, 1456 * H, 2184 * H, 2912 * H, 4368 * H, 8736 * H];
   const off = new Date(t0).getTimezoneOffset() * 60e3;
   const pad = span * 0.04;
   const list = (step) => { const out = []; for (let t = Math.ceil((t0 + pad - off) / step) * step + off; t <= t1 - pad; t += step) out.push(t); return out; };
@@ -610,6 +611,7 @@ function renderLive() {
   const known = isNum(a.return_pct) && isNum(a.benchmark_return_pct), cut = note.indexOf("Too early to tell");
   setText($("live-lead"), !known ? "Waiting for the first prices." : cut > 0 ? note.slice(cut) : note);
   setText($("live-note"), known && cut > 0 ? note.slice(0, cut).trim() : "");
+  setText($("live-from"), (liveIsMeaningful(d) || !d.backtest ? "The" : "Everything above replays past prices. This is the") + " paper fund trading forward" + (a.inception ? " " + sinceWords(a.inception) : "") + ".");
   $("live-show").disabled = liveCount(d) < 2;
   const fact = (name, value, title) => "<div" + (title ? ' title="' + esc(title) + '"' : "") + "><dt>" + esc(name) + "</dt><dd>" + value + "</dd></div>";
   setHtml($("live-facts"), [
@@ -887,7 +889,12 @@ function renderMarkets() {
   setText($("mkt-note"), "Robots' result: realized over the " + (kind === "live" ? "paper fund's life" : d.backtest ? "last " + replaySpan(d.backtest) + ", replayed" : "replay, once it has run") + (partial ? " (latest " + periodTrades(kind).length + " trades)" : "") + ".");
   if (!markets.length) { setHtml(box, '<p class="empty">Waiting for prices</p>'); return; }
   ui.sparks = Object.fromEntries(markets.map((m) => [m.symbol, (m.sparkline || []).filter(isNum)]));
-  const head = ["Market", "Robots' result", "Price", "24 hours", "Last 24 hours", "Quote"];
+  // a repeated notice is said once; as soon as one market differs, every row carries its own
+  const calm = (m) => !m.stale && !m.error && !m.warming_up && isNum(m.price), same = markets.length > 1 && markets.every((m) => calm(m) && m.source === markets[0].source);
+  const oldest = same ? markets.slice().sort((a, b) => (toMs(a.updated) || 0) - (toMs(b.updated) || 0))[0] : null;
+  $("mkt-quote").hidden = !same;
+  setHtml($("mkt-quote"), same ? quoteStatus(oldest).replace("<small>", "<span>All markets: ").replace("Synthetic", "synthetic").replace("</small>", "</span>") : "");
+  const head = ["Market", "Robots' result", "Price", "24 hours", "Last 24 hours"].concat(same ? [] : ["Quote"]);
   const changed = setHtml(box, '<table class="t mkts num" role="table" aria-labelledby="mkt-h"><thead role="rowgroup"><tr role="row">' + head.map((h, i) => '<th scope="col" role="columnheader"' + (i > 3 ? ' class="l"' : "") + ">" + h + "</th>").join("") + '</tr></thead><tbody role="rowgroup">' +
     markets.map((mk) => {
       const net = nets[mk.symbol];
@@ -896,7 +903,7 @@ function renderMarkets() {
         '<td role="cell" class="pr"><b' + (mk.stale ? ' class="muted"' : "") + ">" + esc(price(mk.price)) + "</b>" + referenceLine(mk.reference) + "</td>" +
         '<td role="cell" class="ch">' + (isNum(mk.change_24h_pct) ? delta(mk.change_24h_pct, signedPct(mk.change_24h_pct)) : "\u2013") + "</td>" +
         '<td role="cell" class="l sp">' + marketSpark(ui.sparks[mk.symbol]) + "</td>" +
-        '<td role="cell" class="l qt">' + quoteStatus(mk) + "</td></tr>";
+        (same ? "" : '<td role="cell" class="l qt">' + quoteStatus(mk) + "</td>") + "</tr>";
     }).join("") + "</tbody></table>");
   markets.forEach((mk) => {
     const prev = ui.lastPrices[mk.symbol];
@@ -973,7 +980,7 @@ function trackWidth(list, span) {
   const last = {}, gaps = [];
   for (const t of list) { const k = t.symbol + "|" + isLow(t.strategy), ms = toMs(t.time); if (last[k] != null && ms > last[k]) gaps.push(ms - last[k]); last[k] = ms; }
   gaps.sort((a, b) => a - b);
-  const need = gaps.length ? (18 / gaps[Math.floor(gaps.length / 5)]) * span : 0;
+  const need = gaps.length ? (20 / gaps[Math.floor(gaps.length / 5)]) * span : 0;
   return Math.round(Math.max(room - 18, Math.min(room * 4.5, need)));
 }
 function timeline(kind) {
@@ -998,10 +1005,10 @@ function timeline(kind) {
   list.forEach((t) => { if (!syms.includes(t.symbol)) syms.push(t.symbol); });
   const openPos = new Set((d.positions || []).map((p) => p.strategy + "|" + p.symbol));
   // markers closer than this (in time) share one count
-  const trackPx = trackWidth(list, span), minGap = (18 / trackPx) * span;
+  const trackPx = trackWidth(list, span), minGap = (20 / trackPx) * span;
   // a sell's marker grows with what it realized (one scale for every row), so the trades that mattered stand out
   const maxPnl = Math.max(1, ...list.filter((t) => t.side === "sell" && isNum(t.realized_pnl)).map((t) => Math.abs(t.realized_pnl)));
-  const sellSize = (v) => Math.round(9 + 7 * Math.sqrt(Math.min(1, Math.abs(v) / maxPnl)));
+  const sellSize = (v) => Math.round(12 + 7 * Math.sqrt(Math.min(1, Math.abs(v) / maxPnl)));
   const names = (low) => strategies().filter((s) => isLow(s.id) === low).map(plainName).join(", ");
   const lanes = "<span>" + esc(names(false)) + "</span><span>" + esc(names(true)) + "</span>";
   // names stand beside their lanes; on a phone, or when one is too long for that column, above them

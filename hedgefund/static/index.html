@@ -46,18 +46,18 @@
 
   <section class="stage" id="stage" data-shot="chart" aria-labelledby="ov-h">
     <div class="views" role="group" aria-label="Which result to show">
-      <button type="button" id="view-replay" aria-pressed="true"><b>Replay</b></button>
-      <button type="button" id="view-live" aria-pressed="false"><b>Live paper fund</b></button>
+      <button type="button" id="view-replay" aria-pressed="true">Replay</button>
+      <button type="button" id="view-live" aria-pressed="false">Live paper fund</button>
     </div>
     <div class="hero flat" id="hero" data-shot="hero">
       <div class="h-ans">
-        <h2 class="h-q" id="ov-h">Fund against buy &amp; hold</h2>
-        <div class="h-num num" id="h-num" title="How far the fund's value is above or below what buying and holding would be worth now"></div>
+        <h2 class="sr-only" id="ov-h">Fund against buy &amp; hold</h2>
+        <div class="h-num num" id="h-num" title="How far the fund's value is above or below what buying and holding would be worth now"><span class="wait">Waiting for the fund's data</span></div>
         <div class="h-verb" id="h-verb"></div>
+        <p class="h-say" id="h-say"></p>
       </div>
       <div class="h-side">
         <div id="h-usd"></div>
-        <p class="h-note" id="h-note">Waiting for the fund's data.</p>
         <p class="fresh num" id="fresh" hidden></p>
       </div>
       <span class="sr-only" id="verdict-sr" aria-live="polite"></span>
@@ -67,6 +67,7 @@
       <span class="lab" id="chips-l">Against hold</span>
       <div class="seg chips" id="chips" role="group" aria-labelledby="chips-l"></div>
     </div>
+    <p class="chart-key num" id="chart-key" aria-hidden="true"></p>
     <div class="chart" id="chart" tabindex="0" role="slider" aria-roledescription="time scrubber"
          aria-label="Fund and buy-and-hold over time. Arrow keys move through time." aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" aria-describedby="chart-summary">
       <svg id="chart-svg" aria-hidden="true"></svg>
@@ -101,6 +102,7 @@
       </button>
     </div>
     <p class="hint" id="chart-hint">Point, drag or use the arrow keys to read any day.</p>
+    <p class="h-note" id="h-note"></p>
     <p class="sr-only" id="chart-summary"></p>
     <p class="sr-only" id="chart-live" aria-live="polite"></p>
   </section>
@@ -125,6 +127,7 @@
       <h2 id="live-h">Live paper fund</h2>
       <button type="button" class="btn" id="live-show">Show it on the chart</button>
     </div>
+    <p class="live-from" id="live-from"></p>
     <p class="live-lead" id="live-lead"></p>
     <dl class="facts num" id="live-facts"></dl>
     <p class="live-note" id="live-note"></p>
@@ -152,7 +155,7 @@
   </section>
 
   <section class="sec" aria-labelledby="mkt-h" data-shot="markets">
-    <div class="sec-h"><h2 id="mkt-h">Markets</h2><p id="mkt-note"></p></div>
+    <div class="sec-h"><h2 id="mkt-h">Markets</h2><p id="mkt-note"></p><p id="mkt-quote" class="num" hidden></p></div>
     <div id="markets"></div>
   </section>
 </main>
