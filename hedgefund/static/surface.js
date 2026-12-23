@@ -46,7 +46,7 @@ export function createSurface(canvas, opts) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
     const cs = getComputedStyle(canvas), v = (name) => cs.getPropertyValue(name);
-    const page = hex(v("--page")), up = hex(v("--up")), down = hex(v("--down")), text = v("--text"), text2 = v("--text-2"), line = v("--line-2");
+    const page = hex(v("--page")), up = hex(v("--up-fill")), down = hex(v("--down-fill")), text = v("--text"), text2 = v("--text-2"), line = v("--line-2");
     const { gap, dates } = model, n = dates.length, g = (k) => k / (n - 1) - 0.5;
     let lo = 0, hi = 0;
     for (const row of gap) for (const z of row) { lo = Math.min(lo, z); hi = Math.max(hi, z); }

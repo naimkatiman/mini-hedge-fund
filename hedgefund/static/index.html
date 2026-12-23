@@ -45,6 +45,10 @@
   <div id="banners" aria-live="polite"></div>
 
   <section class="stage" id="stage" data-shot="chart" aria-labelledby="ov-h">
+    <div class="views" role="group" aria-label="Which result to show">
+      <button type="button" id="view-replay" aria-pressed="true"><b>Replay</b></button>
+      <button type="button" id="view-live" aria-pressed="false"><b>Live paper fund</b></button>
+    </div>
     <div class="hero flat" id="hero" data-shot="hero">
       <div class="h-ans">
         <h2 class="h-q" id="ov-h">Fund against buy &amp; hold</h2>
@@ -60,18 +64,8 @@
     </div>
 
     <div class="st-bar" id="st-bar">
-      <div class="seg range" role="group" aria-label="Period">
-        <button type="button" id="view-replay" aria-pressed="true">Replay</button>
-        <button type="button" id="view-live" aria-pressed="false">Live fund</button>
-      </div>
-      <div class="seg chips" id="chips" role="group" aria-label="Each robot against buy and hold"></div>
-      <span class="spacer"></span>
-      <button type="button" class="btn" id="pairs-btn" aria-expanded="false" aria-controls="pairs">
-        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 13.5v-11h11zM2.5 6.2h7.3M6.2 2.5v7.3"/></svg><span><span class="w">Any two dates</span><span class="n">Dates</span></span>
-      </button>
-      <button type="button" class="btn" id="play" title="Replay the period from the start" aria-label="Play: replay from the start">
-        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 2.8v10.4L13 8z"></path></svg><span><span class="w">Replay from the start</span><span class="n">Play</span></span>
-      </button>
+      <span class="lab" id="chips-l">Against hold</span>
+      <div class="seg chips" id="chips" role="group" aria-labelledby="chips-l"></div>
     </div>
     <div class="chart" id="chart" tabindex="0" role="slider" aria-roledescription="time scrubber"
          aria-label="Fund and buy-and-hold over time. Arrow keys move through time." aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" aria-describedby="chart-summary">
@@ -98,14 +92,17 @@
         <p class="foot" id="pairs-foot">Tap a spot to pick two dates, drag to tilt. Each value compares two recorded dates of the same run; it is not a fresh start on the first date.</p>
       </div>
     </div>
+    <div class="tools">
+      <button type="button" class="btn" id="pairs-btn" aria-expanded="false" aria-controls="pairs">
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 13.5v-11h11zM2.5 6.2h7.3M6.2 2.5v7.3"/></svg><span>Any two dates</span>
+      </button>
+      <button type="button" class="btn" id="play" title="Draw the period from its start">
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 2.8v10.4L13 8z"></path></svg><span>Play from the start</span>
+      </button>
+    </div>
     <p class="hint" id="chart-hint">Point, drag or use the arrow keys to read any day.</p>
     <p class="sr-only" id="chart-summary"></p>
     <p class="sr-only" id="chart-live" aria-live="polite"></p>
-  </section>
-
-  <section class="sec" aria-labelledby="live-h" id="live" data-shot="live">
-    <div class="sec-h"><h2 id="live-h">Live paper fund</h2><p id="live-note"></p></div>
-    <dl class="facts num" id="live-facts"></dl>
   </section>
 
   <section class="sec" aria-labelledby="strat-h" data-shot="strategies">
@@ -121,6 +118,16 @@
       <button type="button" class="btn" id="hu-png">Save as picture</button>
       <a class="btn" id="hu-svg" href="/api/share-card.svg" download="mini-hedge-fund-long-replay.svg">SVG</a>
     </div>
+  </section>
+
+  <section class="live" aria-labelledby="live-h" id="live" data-shot="live">
+    <div class="live-h">
+      <h2 id="live-h">Live paper fund</h2>
+      <button type="button" class="btn" id="live-show">Show it on the chart</button>
+    </div>
+    <p class="live-lead" id="live-lead"></p>
+    <dl class="facts num" id="live-facts"></dl>
+    <p class="live-note" id="live-note"></p>
   </section>
 
   <section class="sec" aria-labelledby="act-h" id="activity">

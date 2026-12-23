@@ -390,10 +390,14 @@ function renderMini() {
 function renderControls() {
   const d = ui.data, live = $("view-live"), rep = $("view-replay"), span = replaySpan(d.backtest);
   live.disabled = liveCount(d) < 2;
+  const began = d.account && d.account.inception;
   live.title = liveCount(d) < 2 ? "The live paper fund's history starts with the next update" : "The live paper fund since it started" + (liveIsMeaningful(d) ? "" : " (under " + youngWords(d) + " old: mostly entry fees so far)");
   rep.disabled = !replayReady(d);
   const tag = replayTag();
-  setText(rep, tag); setText($("act-replay"), tag);
+  setText($("act-replay"), tag);
+  const past = replayReady(d) ? d.backtest.equity_curve : null, day = (p) => longDate.format(toMs(p.t));
+  setHtml(rep, "<b>" + esc(tag) + "</b><span>Past prices" + (past ? '<span class="w">, ' + esc(day(past[0]) + " to " + day(past[past.length - 1])) + "</span>" : "") + "</span>");
+  setHtml(live, "<b>Live paper fund</b><span>" + (live.disabled || !began ? "Starting" : esc(sinceWords(began).replace(/^./, (c) => c.toUpperCase())) + (liveIsMeaningful(d) ? "" : '<span class="w">, too early to tell</span>')) + "</span>");
   $("act-replay").title = "Trades from the replay of the last " + span;
   rep.title = "The last " + span + " of " + dataWord(d) + " prices, replayed with the same code, fees and slippage";
   live.setAttribute("aria-pressed", String(ui.view === "live"));
@@ -402,17 +406,17 @@ function renderControls() {
 /** What the chart compares with holding: the whole fund, or one robot on its own. */
 function renderChips() {
   const btn = (id, name, vs, title) => '<button type="button" data-sid="' + esc(id) + '" aria-pressed="' + String((hero.solo || "") === id) + '" title="' + esc(title) + '"' + (id && !isNum(vs) ? " disabled" : "") + ">" + esc(name) +
-    (id && isNum(vs) ? ' <span class="num ' + direction(vs, 2) + '">' + esc(signedPct(vs)) + "</span>" : "") + "</button>";
+    (isNum(vs) ? ' <span class="num ' + direction(vs, 2) + '">' + esc(signedPct(vs)) + "</span>" : "") + "</button>";
   const focus = document.activeElement && document.activeElement.closest("#chips button");
   const sid = focus && focus.dataset.sid;
-  const changed = setHtml($("chips"), btn("", "Whole fund", null, "Both robots together, as the fund runs them") + hero.chips.map((c) =>
+  const changed = setHtml($("chips"), btn("", "Whole fund", hero.pts.length ? gapPct(hero.pts[hero.pts.length - 1].f, hero.pts[hero.pts.length - 1].h) : null, "Both robots together, as the fund runs them") + hero.chips.map((c) =>
     btn(c.s.id, plainName(c.s), c.vs, plainName(c.s) + " on its own, whole period: " + (isNum(c.ret) ? signedPct(c.ret) + " vs buy-and-hold " + signedPct(c.holdRet) : "no result yet"))).join(""));
   if (changed && focus) { const b = [...$("chips").children].find((x) => x.dataset.sid === sid); if (b) b.focus(); }
 }
 
 // ---------- the chart: direct handling ----------
 function stopPlay() { cancelAnimationFrame(hero.raf); hero.raf = 0; playLabel(false); }
-function playLabel(on) { $("play").querySelector("path").setAttribute("d", on ? "M4 4h8v8H4z" : "M4.5 2.8v10.4L13 8z"); setHtml($("play").querySelector("span"), on ? "Stop" : '<span class="w">Replay from the start</span><span class="n">Play</span>'); $("play").setAttribute("aria-label", on ? "Stop the replay" : "Play: replay from the start"); $("play").setAttribute("aria-pressed", String(on)); }
+function playLabel(on) { $("play").querySelector("path").setAttribute("d", on ? "M4 4h8v8H4z" : "M4.5 2.8v10.4L13 8z"); setText($("play").querySelector("span"), on ? "Stop" : "Play from the start"); $("play").setAttribute("aria-pressed", String(on)); }
 function play() {
   if (hero.mode === "play") { release(); return; }
   if (!hero.pts.length) return;
@@ -484,6 +488,7 @@ function bindHero() {
   });
   box.addEventListener("blur", () => { if (hero.mode === "scrub") release(); });
   $("play").addEventListener("click", play);
+  $("live-show").addEventListener("click", () => { setView("live"); $("stage").scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" }); });
   $("view-live").addEventListener("click", () => setView("live"));
   $("view-replay").addEventListener("click", () => setView("replay"));
   $("chips").addEventListener("click", (e) => {
@@ -496,11 +501,13 @@ function bindHero() {
 /** Date labels: whole days on a week, round hours on a day. */
 function tickTimes(t0, t1, max) {
   const H = 3600e3, span = t1 - t0;
-  const steps = [H, 2 * H, 3 * H, 6 * H, 12 * H, 24 * H, 48 * H, 72 * H, 168 * H, 336 * H, 728 * H, 1456 * H, 2184 * H, 4368 * H, 8736 * H];
+  const steps = [H, 2 * H, 3 * H, 6 * H, 12 * H, 24 * H, 48 * H, 72 * H, 120 * H, 168 * H, 336 * H, 728 * H, 1456 * H, 2184 * H, 2912 * H, 4368 * H, 8736 * H];
   const off = new Date(t0).getTimezoneOffset() * 60e3;
   const pad = span * 0.04;
   const list = (step) => { const out = []; for (let t = Math.ceil((t0 + pad - off) / step) * step + off; t <= t1 - pad; t += step) out.push(t); return out; };
-  const step = steps.find((s) => list(s).length <= max) || steps[steps.length - 1];
+  let step = steps.find((s) => list(s).length <= max) || steps[steps.length - 1];
+  // fewer than three dates do not make an axis: take the next finer step while it still nearly fits
+  if (max >= 3 && list(step).length < 3) step = steps.slice().reverse().find((s) => list(s).length >= 3 && list(s).length <= max + 2) || step;
   let prevMonth = null;
   return list(step).map((t) => {
     const dt = new Date(t);
@@ -533,8 +540,7 @@ function renderPairs(ready) {
   btn.disabled = !can;
   btn.title = can ? "" : "Needs at least 12 recorded values";
   btn.setAttribute("aria-expanded", String(open));
-  setHtml(btn.querySelector("span"), open ? '<span class="w">Back to the chart</span><span class="n">Chart</span>' : '<span class="w">Any two dates</span><span class="n">Dates</span>');
-  btn.setAttribute("aria-label", open ? "Back to the chart" : "Any two dates: compare them on a map");
+  setText(btn.querySelector("span"), open ? "Back to the chart" : "Any two dates");
   $("pairs").hidden = !open;
   $("stage").classList.toggle("in-3d", open);
   if (!open) return;
@@ -601,7 +607,10 @@ function bindPairs() {
 function renderLive() {
   const d = ui.data, a = d.account || {};
   const note = verdictSentence(d, "live", a.return_pct, a.benchmark_return_pct);
-  setText($("live-note"), isNum(a.return_pct) && isNum(a.benchmark_return_pct) ? note : "Waiting for the first prices.");
+  const known = isNum(a.return_pct) && isNum(a.benchmark_return_pct), cut = note.indexOf("Too early to tell");
+  setText($("live-lead"), !known ? "Waiting for the first prices." : cut > 0 ? note.slice(cut) : note);
+  setText($("live-note"), known && cut > 0 ? note.slice(0, cut).trim() : "");
+  $("live-show").disabled = liveCount(d) < 2;
   const fact = (name, value, title) => "<div" + (title ? ' title="' + esc(title) + '"' : "") + "><dt>" + esc(name) + "</dt><dd>" + value + "</dd></div>";
   setHtml($("live-facts"), [
     fact("Value now", esc(money(a.equity))),
@@ -878,16 +887,16 @@ function renderMarkets() {
   setText($("mkt-note"), "Robots' result: realized over the " + (kind === "live" ? "paper fund's life" : d.backtest ? "last " + replaySpan(d.backtest) + ", replayed" : "replay, once it has run") + (partial ? " (latest " + periodTrades(kind).length + " trades)" : "") + ".");
   if (!markets.length) { setHtml(box, '<p class="empty">Waiting for prices</p>'); return; }
   ui.sparks = Object.fromEntries(markets.map((m) => [m.symbol, (m.sparkline || []).filter(isNum)]));
-  const head = ["Market", "Price", "24 hours", "Last 24 hours", "Quote", "Robots' result"];
-  const changed = setHtml(box, '<table class="t mkts num" role="table" aria-labelledby="mkt-h"><thead role="rowgroup"><tr role="row">' + head.map((h, i) => '<th scope="col" role="columnheader"' + (i === 3 || i === 4 ? ' class="l"' : "") + ">" + h + "</th>").join("") + '</tr></thead><tbody role="rowgroup">' +
+  const head = ["Market", "Robots' result", "Price", "24 hours", "Last 24 hours", "Quote"];
+  const changed = setHtml(box, '<table class="t mkts num" role="table" aria-labelledby="mkt-h"><thead role="rowgroup"><tr role="row">' + head.map((h, i) => '<th scope="col" role="columnheader"' + (i > 3 ? ' class="l"' : "") + ">" + h + "</th>").join("") + '</tr></thead><tbody role="rowgroup">' +
     markets.map((mk) => {
       const net = nets[mk.symbol];
       return '<tr role="row" data-sym="' + esc(mk.symbol) + '"><th scope="row" role="rowheader"><b>' + esc(coinName(mk.symbol)) + "</b><small>" + esc(mk.display || mk.symbol) + "</small></th>" +
+        '<td role="cell" class="rob" data-l="Robots\' result">' + (isNum(net) ? delta(net, money(net, { sign: true, dp: 0 }), 0) : '<span title="No closed trades on this market in the period">\u2013</span>') + "</td>" +
         '<td role="cell" class="pr"><b' + (mk.stale ? ' class="muted"' : "") + ">" + esc(price(mk.price)) + "</b>" + referenceLine(mk.reference) + "</td>" +
         '<td role="cell" class="ch">' + (isNum(mk.change_24h_pct) ? delta(mk.change_24h_pct, signedPct(mk.change_24h_pct)) : "\u2013") + "</td>" +
         '<td role="cell" class="l sp">' + marketSpark(ui.sparks[mk.symbol]) + "</td>" +
-        '<td role="cell" class="l qt">' + quoteStatus(mk) + "</td>" +
-        '<td role="cell" class="rob" data-l="Robots\' result">' + (isNum(net) ? delta(net, money(net, { sign: true, dp: 0 }), 0) : '<span title="No closed trades on this market in the period">\u2013</span>') + "</td></tr>";
+        '<td role="cell" class="l qt">' + quoteStatus(mk) + "</td></tr>";
     }).join("") + "</tbody></table>");
   markets.forEach((mk) => {
     const prev = ui.lastPrices[mk.symbol];
@@ -959,7 +968,7 @@ const MARK = { up: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.5L
 /** Width of a timeline track in pixels, for clustering markers that would overlap. */
 function trackWidth(list, span) {
   const room = $("act-body").clientWidth || 1000;
-  if (!phoneQuery.matches) return Math.max(160, room - 176);
+  if (!phoneQuery.matches) return Math.max(160, room - 250);
   // on a phone the track is longer than the screen and scrolls: long enough to tell most neighbouring trades apart
   const last = {}, gaps = [];
   for (const t of list) { const k = t.symbol + "|" + isLow(t.strategy), ms = toMs(t.time); if (last[k] != null && ms > last[k]) gaps.push(ms - last[k]); last[k] = ms; }
@@ -993,6 +1002,8 @@ function timeline(kind) {
   // a sell's marker grows with what it realized (one scale for every row), so the trades that mattered stand out
   const maxPnl = Math.max(1, ...list.filter((t) => t.side === "sell" && isNum(t.realized_pnl)).map((t) => Math.abs(t.realized_pnl)));
   const sellSize = (v) => Math.round(9 + 7 * Math.sqrt(Math.min(1, Math.abs(v) / maxPnl)));
+  const names = (low) => strategies().filter((s) => isLow(s.id) === low).map(plainName).join(", ");
+  const lanes = "<span>" + esc(names(false)) + "</span><span>" + esc(names(true)) + "</span>", phone = phoneQuery.matches;
   let rows = "";
   for (const sym of syms) {
     const mine = list.filter((t) => t.symbol === sym);
@@ -1008,7 +1019,7 @@ function timeline(kind) {
     for (const sid of Object.keys(open)) {
       if (open[sid] != null && (kind === "replay" || openPos.has(sid + "|" + sym))) spans.push({ a: open[sid], b: t1, s: sid, open: true });
     }
-    let track = '<i class="tl-line"></i>';
+    let track = phone ? lanes : "";
     for (const sp of spans) track += '<i class="tl-span' + (sp.open ? " open" : "") + (isLow(sp.s) ? " lo" : "") + '" style="left:' + X(sp.a) + ";width:max(2px, calc(" + X(sp.b) + " - " + X(sp.a) + '))"></i>';
     // each robot has its own lane; within a lane, trades too close to tell apart become one mark
     const groups = [];
@@ -1021,9 +1032,11 @@ function timeline(kind) {
       groups.push(...lane);
     }
     groups.sort((a, b) => a.t0 + a.t1 - b.t0 - b.t1);
-    ui.tlMarks[sym] = groups.map((g) => ({ t: (g.t0 + g.t1) / 2, low: g.low, items: g.items }));
+    // a lone result sits at its own moment, a group in the middle of its trades
+    const when = (g) => { const s = g.items.filter((t) => t.side === "sell"); return s.length === 1 ? toMs(s[0].time) : (g.t0 + g.t1) / 2; };
+    ui.tlMarks[sym] = groups.map((g) => ({ t: when(g), low: g.low, items: g.items }));
     groups.forEach((g, i) => {
-      const at = '" data-g="' + i + '" style="left:' + X((g.t0 + g.t1) / 2), lo = g.low ? " lo" : "";
+      const at = '" data-g="' + i + '" style="left:' + X(when(g)), lo = g.low ? " lo" : "";
       // one round trip too short to draw apart shows its result; only several results share a count
       const sells = g.items.filter((t) => t.side === "sell");
       if (g.items.length > 1 && sells.length !== 1) { track += '<i class="tl-m grp' + lo + at + '">' + g.items.length + "</i>"; return; }
@@ -1031,8 +1044,7 @@ function timeline(kind) {
       track += '<i class="tl-m ' + (sell ? "sell " + res : "buy") + lo + at + (res !== "flat" ? ";--s:" + sellSize(t.realized_pnl) + "px" : "") + '">' + (MARK[res] || "") + "</i>";
     });
     const what = coinName(sym) + ": " + mine.length + (mine.length === 1 ? " trade" : " trades") + " shown" + (hasNet ? ", " + money(net, { sign: true, dp: 0 }) + " realized" : "");
-    rows += '<div class="tl-row"><b class="tl-id">' + esc(coinName(sym)) + '</b><div class="tl-track" tabindex="0" role="group" data-sym="' + esc(sym) + '" aria-label="' + esc(what + ". Left and right arrow keys read each trade.") + '">' + track + "</div>" +
-      '<span class="tl-net">' + (hasNet ? delta(net, money(net, { sign: true, dp: 0 }), 0) : "\u2013") + "</span></div>";
+    rows += '<div class="tl-row"><div class="tl-id"><b>' + esc(coinName(sym)) + '</b><span class="tl-net">' + (hasNet ? delta(net, money(net, { sign: true, dp: 0 }), 0) : "\u2013") + "</span></div>" + (phone ? "" : '<div class="tl-lanes">' + lanes + "</div>") + '<div class="tl-track" tabindex="0" role="group" data-sym="' + esc(sym) + '" aria-label="' + esc(what + ". Left and right arrow keys read each trade.") + '">' + track + "</div></div>";
   }
   const axis = '<div class="tl-axis"><div class="tl-ax">' + tickTimes(t0, t1, phoneQuery.matches ? Math.max(3, Math.round(trackPx / 120)) : 6).map((x) => '<span style="left:' + X(x.t) + '">' + esc(x.label) + "</span>").join("") +
     (kind === "live" ? '<span class="end" style="left:100%">Now</span>' : "") + "</div></div>";
@@ -1119,9 +1131,6 @@ function renderActivity() {
   setText($("act-h"), st && isNum(st.win) ? fmtNum(st.win, 0, 0) + "% of trades made money" : "Trades");
   const where = kind === "live" ? "Paper fund" : "Replay";
   setText($("act-stats"), st && isNum(st.trades) ? where + ": " + (st.trades > shown && shown ? "the latest " + shown + " of " + fmtNum(st.trades, 0, 0) + " trades" : fmtNum(st.trades, 0, 0) + (st.trades === 1 ? " trade" : " trades")) + "." : "");
-  const lanes = strategies(), low = lanes.filter((s) => isLow(s.id)), high = lanes.filter((s) => !isLow(s.id));
-  setHtml($("act-key"), log ? "" : '<span><i class="k up">' + MARK.up + '</i>Sold at a profit</span><span><i class="k down">' + MARK.down + '</i>Sold at a loss</span><span><i class="k buy"></i>Bought</span><span><i class="k held"></i>Time held</span><span><i class="k grp">3</i>Several trades</span><span class="swipe">Swipe sideways for earlier trades</span>' +
-    (low.length && high.length ? "<span>Upper line " + esc(high.map(plainName).join(", ")) + ", lower line " + esc(low.map(plainName).join(", ")) + "</span>" : ""));
   let html = "", total = 0;
   if (log) {
     const list = kind === "live" ? live : rep;
@@ -1134,6 +1143,8 @@ function renderActivity() {
       (list.length ? '<table class="t log num" role="table"><thead role="rowgroup"><tr role="row">' + ["Trade", "Size", "Price", "Result", "Robot and rule", "When"].map((h) => '<th scope="col" role="columnheader"' + (h === "Robot and rule" ? ' class="l"' : "") + ">" + h + "</th>").join("") + '</tr></thead><tbody role="rowgroup">' + lim.map((t) => tradeRow(t, open.has(t))).join("") + "</tbody></table>" : '<p class="empty">No trades yet</p>') +
       (sorted.length ? '<h3>Engine log</h3><ul class="ev num">' + sorted.map((e) => "<li>" + agoTag(e.time) + (lv[e.level] ? '<b class="' + (e.level === "error" ? "down" : "warn") + '">' + lv[e.level] + "</b>" : "") + "<span>" + esc(e.message) + "</span></li>").join("") + "</ul>" : "");
   } else html = timeline(kind);
+  setHtml($("act-key"), log || !ui.tlAxis ? "" : '<span><i class="k up">' + MARK.up + '</i>Sold at a profit</span><span><i class="k down">' + MARK.down + '</i>Sold at a loss</span><span><i class="k buy"></i><i class="k held"></i>Bought and held</span>' +
+    (html.includes("tl-m grp") ? '<span><i class="k grp">3</i>Several trades</span>' : "") + '<span class="swipe">Swipe sideways for earlier trades</span>');
   const body = $("act-body"), at = ui.tlAt, fromEnd = body.dataset.kind === ui.tab ? body.scrollWidth - body.scrollLeft : 0, focus = document.activeElement && document.activeElement.closest("#act-body .tl-track") ? document.activeElement.dataset.sym : null;
   if (setHtml(body, html)) {
     readTrade(null);

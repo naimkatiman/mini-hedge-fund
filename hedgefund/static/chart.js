@@ -44,6 +44,26 @@ export function spread(wanted, sizes, lo, hi) {
   return y;
 }
 
+/** Say what the tint means, once for each side, where its area is roomiest: "Fund ahead" and "Fund behind". */
+function areaNotes(pts, xMax) {
+  const best = { up: null, down: null }, half = 44;
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i];
+    if (p.x - half < pts[0].x || p.x + half > xMax) continue;
+    // the free band under the whole width of the words
+    let a = -Infinity, b = Infinity, side = 0;
+    for (const q of pts) {
+      if (q.x < p.x - half || q.x > p.x + half) continue;
+      const s = Math.sign(q.h - q.f);
+      if (!s || (side && s !== side)) { side = 0; break; }
+      side = s; a = Math.max(a, Math.min(q.f, q.h)); b = Math.min(b, Math.max(q.f, q.h));
+    }
+    const k = side > 0 ? "up" : "down";
+    if (side && b - a > 22 && (!best[k] || b - a > best[k].room)) best[k] = { room: b - a, x: p.x, y: (a + b) / 2 };
+  }
+  return ["up", "down"].map((k) => (best[k] ? '<text class="note ' + k + '" x="' + f1(best[k].x) + '" y="' + f1(best[k].y + 5) + '" text-anchor="middle">Fund ' + (k === "up" ? "ahead" : "behind") + "</text>" : "")).join("");
+}
+
 /**
  * Draw the chart into `svg` and return its geometry.
  * m: { pts: [{t, f, h}], base, width, height, ticks(t0, t1, max), axisTitle, pct(v, dp), esc,
@@ -51,7 +71,7 @@ export function spread(wanted, sizes, lo, hi) {
  */
 export function drawChart(svg, m) {
   const W = m.width, H = m.height, narrow = W < 560, esc = m.esc;
-  const pad = narrow ? { l: 44, r: 108, t: 28, b: 28 } : { l: 56, r: 148, t: 30, b: 32 };
+  const pad = narrow ? { l: 42, r: 16, t: 28, b: 28 } : { l: 56, r: 148, t: 30, b: 32 };
   const x0 = pad.l, x1 = W - pad.r, y0 = pad.t, y1 = H - pad.b;
   const t0 = m.pts[0].t, t1 = m.pts[m.pts.length - 1].t, span = t1 - t0 || 1;
   const pctOf = (v) => (v / m.base - 1) * 100;
@@ -59,7 +79,7 @@ export function drawChart(svg, m) {
   for (const p of m.pts) { lo = Math.min(lo, pctOf(p.f), pctOf(p.h)); hi = Math.max(hi, pctOf(p.f), pctOf(p.h)); }
   if (m.solo) { lo = Math.min(lo, m.solo.ret); hi = Math.max(hi, m.solo.ret); }
   const range = Math.max(hi - lo, 0.2);
-  lo -= range * 0.05; hi += range * 0.05;
+  lo -= range * (narrow ? 0.12 : 0.05); hi += range * 0.05;
   const X = (t) => x0 + ((t - t0) / span) * (x1 - x0);
   const Y = (p) => y0 + ((hi - p) / (hi - lo)) * (y1 - y0);
   const step = axisStep(hi - lo, Math.max(3, Math.floor((y1 - y0) / 40)));
@@ -69,7 +89,7 @@ export function drawChart(svg, m) {
     grid += '<line class="' + (zero ? "zero" : "grid") + '" x1="' + x0 + '" x2="' + x1 + '" y1="' + y + '" y2="' + y + '"/>' +
       '<text class="ax' + (zero ? " z" : "") + '" x="' + (x0 - 8) + '" y="' + y + '" dy="0.35em" text-anchor="end">' + esc(m.pct(p, step < 1 ? (step * 10 % 1 ? 2 : 1) : step % 1 ? 1 : 0)) + "</text>";
   }
-  for (const tick of m.ticks(t0, t1, Math.max(2, Math.floor((x1 - x0) / 92)))) {
+  for (const tick of m.ticks(t0, t1, Math.max(2, Math.floor((x1 - x0) / (narrow ? 72 : 92))))) {
     const x = f1(X(tick.t));
     grid += '<line class="tick" x1="' + x + '" x2="' + x + '" y1="' + y1 + '" y2="' + (y1 + 5) + '"/><text class="ax" x="' + x + '" y="' + (y1 + 20) + '" text-anchor="middle">' + esc(tick.label) + "</text>";
   }
@@ -83,7 +103,7 @@ export function drawChart(svg, m) {
   const lines = (m.solo ? "" : area) + line("h", "l-hold") + line("f", "l-fund" + (m.solo ? " dim" : ""));
 
   // the right edge: each line's name and result, and a bracket that measures the gap between them
-  const last = pts[pts.length - 1], yf = m.solo ? Y(m.solo.ret) : last.f, yh = last.h, bx = x1 + 12, lx = bx + 12;
+  const last = pts[pts.length - 1], yf = m.solo ? Y(m.solo.ret) : last.f, yh = last.h, bx = x1 + (narrow ? 10 : 12), lx = bx + 12;
   const rows = [
     { y: yh, cls: "hold", a: m.end.holdName, b: m.end.holdValue },
     { y: (yf + yh) / 2, cls: "gap-l " + m.end.gapCls, a: m.end.gapText, b: "" },
@@ -96,11 +116,21 @@ export function drawChart(svg, m) {
     const a = f1(Math.min(yf, yh)), b = f1(Math.max(yf, yh));
     end += '<path class="bracket ' + m.end.gapCls + '" d="M' + (bx - 5) + " " + a + "H" + bx + "V" + b + "H" + (bx - 5) + '"/>';
   }
-  rows.forEach((r, i) => {
+  if (narrow) {
+    // no room beside the plot: the upper line is named above both lines, the lower one below, the gap between them
+    const near = pts.filter((p) => p.x > x1 - 130), top = Math.min(yf, yh, ...near.map((p) => Math.min(p.f, p.h))), low = Math.max(yf, yh, ...near.map((p) => Math.max(p.f, p.h)));
+    const yTop = Math.max(y0 + 4, top - 9), yLow = Math.min(y1 - 6, low + 18), split = Math.abs(yf - yh) > 46;
+    const named = (r, y) => '<text class="in ' + r.cls + '" x="' + x1 + '" y="' + f1(y) + '" text-anchor="end">' + esc(r.a) + " <tspan>" + esc(r.b) + "</tspan></text>";
+    end += named(rows[0], yTop) + named(rows[2], yLow);
+    // two short lines beside the bracket cover less of the plot than one long one
+    const words = esc(rows[1].a).split(" "), mid = (yf + yh) / 2, row = (s, y) => '<text class="in ' + rows[1].cls + '" x="' + (x1 - 5) + '" y="' + f1(y) + '" text-anchor="end"><tspan>' + s + "</tspan></text>";
+    end += split && words[1] ? row(words[0], mid - 3) + row(words[1], mid + 14) : row(words.join(" "), yLow + 18 < y1 ? yLow + 18 : yTop - 18);
+  } else rows.forEach((r, i) => {
     end += '<g class="lab ' + r.cls + '">' + (r.b
       ? '<text x="' + lx + '" y="' + f1(at[i] - 4) + '">' + esc(r.a) + '</text><text class="v" x="' + lx + '" y="' + f1(at[i] + 13) + '">' + esc(r.b) + "</text>"
       : '<text class="v" x="' + lx + '" y="' + f1(at[i] + 5) + '">' + esc(r.a) + "</text>") + "</g>";
   });
+  if (!m.solo) end += areaNotes(pts, x1 - (narrow ? 140 : 0));
   end += '<circle class="d-hold" cx="' + f1(x1) + '" cy="' + f1(yh) + '" r="3.5"/>' +
     (m.solo ? '<path class="d-solo" d="M' + f1(x1) + " " + f1(yf - 6) + "l6 6-6 6-6-6z" + '"/>' : '<circle class="d-fund" cx="' + f1(x1) + '" cy="' + f1(yf) + '" r="4"/>');
 
