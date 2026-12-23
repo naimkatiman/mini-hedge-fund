@@ -5,6 +5,7 @@ import urllib.error
 
 import support  # noqa: F401  (puts the project on sys.path)
 
+from hedgefund.market import DAY, TIMEFRAME
 from hedgefund.notify import OUTAGE_POLLS, Notifier, from_env, trade_message
 
 
@@ -108,6 +109,31 @@ class NotifierTest(unittest.TestCase):
         self.assertEqual(len(texts), 2)  # once for each daily decision, never for the far one
         self.assertIn("0.6% from that level now", texts[0])
         self.assertTrue(texts[0].startswith("Paper robot"))
+
+    def test_near_level_names_the_close_the_robot_decides_at(self):
+        """Regression: the 15-minute robots were said to decide at the next daily close."""
+        post = Recorder()
+        notifier, _ = self.make(post)
+        robots = [{"id": "trend", "name": "Trend Following", "timeframe": TIMEFRAME},
+                  {"id": "trend1d", "name": "Daily Trend", "timeframe": DAY}]
+        rows = [{"strategy": s["id"], "symbol": "BTC", "side": "buy", "decides_at": "2026-12-24T00:15:00Z",
+                 "distance_pct": 0.6, "text": f"Paper robot {s['name']}, BTC: buys on a close above $97,410."} for s in robots]
+        notifier.observe(dict(state(), strategies=robots, watch=rows))
+        notifier.flush()
+        texts = [payload["text"] for _, payload in post.sent]
+        self.assertTrue(texts[0].endswith("The robot decides at the next 15-minute close."), texts[0])
+        self.assertTrue(texts[1].endswith("The robot decides at the next daily close."), texts[1])
+
+    def test_near_level_of_a_15_minute_robot_is_announced_once_a_day(self):
+        """Regression: the decision time moves every 15 minutes, and each one sent the same heads-up again."""
+        post = Recorder()
+        notifier, _ = self.make(post)
+        row = {"strategy": "trend", "symbol": "BTC", "side": "buy", "distance_pct": 0.6,
+               "text": "Paper robot Trend Following, BTC: buys on a close above $97,410."}
+        for when in ("2026-12-24T09:15:00Z", "2026-12-24T09:30:00Z", "2026-12-24T23:45:00Z", "2026-12-25T00:15:00Z"):
+            notifier.observe(dict(state(), watch=[dict(row, decides_at=when)]))
+        notifier.flush()
+        self.assertEqual(len(post.sent), 2)  # one for each day, not one for each candle
 
     def test_webhook_payload_suits_discord_and_slack(self):
         post = Recorder()
