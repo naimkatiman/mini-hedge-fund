@@ -110,19 +110,8 @@ function replaySpan(bt) {
   if (ms >= 60 * 864e5) return Math.round(ms / 864e5 / 30.44) + " months";
   return ms >= 36 * 3600e3 ? Math.round(ms / 864e5) + " days" : durationWords(ms);
 }
-/** The replay's length for a button: "7D", "18M". */
-function replayTag(bt) {
-  const days = bt ? Math.round((toMs(bt.to) - toMs(bt.from)) / 864e5) : NaN;
-  return !(days > 0) ? "7D" : days < 60 ? days + "D" : Math.round(days / 30.44) + "M";
-}
 const youngWords = (d) => (liveMinDays(d) > 1 ? "a month" : "a day");
 function sameDay(a, b) { const x = new Date(a), y = new Date(b); return x.getFullYear() === y.getFullYear() && x.getMonth() === y.getMonth() && x.getDate() === y.getDate(); }
-function dayLabel(t) {
-  const now = Date.now();
-  if (sameDay(t, now)) return "Today";
-  if (sameDay(t, now - 864e5)) return "Yesterday";
-  return dateFmt.format(t);
-}
 /** "since 06:52" today, "since Dec 18" on an older fund. */
 function sinceWords(iso) {
   const t = toMs(iso);

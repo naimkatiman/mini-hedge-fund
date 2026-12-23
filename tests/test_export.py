@@ -23,7 +23,8 @@ class ExportTest(unittest.TestCase):
             self.assertEqual(names, {"index.html", "state.json", "trades.csv", "summary.json", "badge.svg", "share-card.svg"})
             page = (Path(out) / "index.html").read_text(encoding="utf-8")
             self.assertIn('<html lang="en" data-static="1">', page)
-            for asset in ("static/app.js", "static/app.css", "static/scene.js", "static/vendor/three.module.min.js"):
+            for asset in ("static/app.js", "static/app.css", "static/chart.js", "static/surface.js", "static/fonts/barlow-400.woff2",
+                          "static/fonts/OFL.txt"):
                 self.assertTrue((Path(out) / asset).is_file(), asset)
             self.assertFalse((Path(out) / "static" / "index.html").exists())
             state = json.loads((Path(out) / "state.json").read_text(encoding="utf-8"))

@@ -21,7 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from hedgefund import server  # noqa: E402
 
-PAGE_FILES = ("index.html", "app.js", "scene.js", "app.css")
+PAGE_FILES = ("index.html", "app.js", "chart.js", "surface.js", "app.css")
 
 STATE_KEYS = {
     "version", "mode", "status", "account", "strategies", "markets", "positions",
@@ -293,17 +293,17 @@ class PageAndJsonTests(ServerTestCase):
                 self.assertNotIn(marker, page.replace("http://www.w3.org/2000/svg", ""), "%s: %s" % (path, marker))
 
     def test_static_files_are_served_with_their_types(self):
-        """The split dashboard (CSS, ES modules, vendored three.js, Blender icons) loads from static/."""
+        """The split dashboard (CSS, ES modules, fonts) loads from static/."""
         expected = {
             "/static/app.css": "text/css",
             "/static/app.js": "text/javascript",
-            "/static/scene.js": "text/javascript",
-            "/static/vendor/three.module.min.js": "text/javascript",
+            "/static/chart.js": "text/javascript",
+            "/static/surface.js": "text/javascript",
         }
-        icons = sorted((Path(server.STATIC_DIR) / "assets" / "icons").glob("*"))
-        for icon in icons:
-            if icon.suffix in (".webp", ".png"):
-                expected["/static/assets/icons/" + icon.name] = "image/" + icon.suffix[1:]
+        fonts = sorted((Path(server.STATIC_DIR) / "fonts").glob("*.woff2"))
+        self.assertTrue(fonts)
+        for font in fonts:
+            expected["/static/fonts/" + font.name] = "font/woff2"
         for path, content_type in expected.items():
             status, headers, body = self.request("GET", path)
             self.assertEqual(status, 200, path)
@@ -312,13 +312,15 @@ class PageAndJsonTests(ServerTestCase):
             self.assertGreater(len(body), 0, path)
 
     def test_page_references_resolve(self):
-        """Every static/... path named by the page, the app and the scene exists (no broken split)."""
+        """Every static/... path named by the page, its styles and its modules exists (no broken split)."""
         for name in PAGE_FILES:
             text = (Path(server.STATIC_DIR) / name).read_text(encoding="utf-8")
             for ref in set(re.findall(r'(?:href|src)="static/([^"#?]+)"', text)):
                 self.assertIsNotNone(server.resolve_static(ref), "%s names missing static/%s" % (name, ref))
             for ref in set(re.findall(r"""import\(?\s*(?:[\w*{}\s,]+from\s+)?["'](\./[^"']+)["']""", text)):
                 self.assertIsNotNone(server.resolve_static(ref[2:]), "%s imports missing %s" % (name, ref))
+            for ref in set(re.findall(r"url\(([^)#]+)\)", text)):
+                self.assertIsNotNone(server.resolve_static(ref), "%s loads missing %s" % (name, ref))
 
     def test_state_has_every_schema_key(self):
         status, headers, body = self.request("GET", "/api/state")

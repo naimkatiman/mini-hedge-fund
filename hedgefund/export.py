@@ -87,5 +87,5 @@ def export_site(state: dict, trades: list[dict], out_dir: Path, now: float | Non
     }
     for name, body in written.items():
         (out_dir / name).write_bytes(body)
-    (out_dir / ".nojekyll").write_bytes(b"")  # serve vendor/ and assets/ as they are
+    (out_dir / ".nojekyll").write_bytes(b"")  # serve every file as it is
     return [out_dir / name for name in ["index.html", *written]]
