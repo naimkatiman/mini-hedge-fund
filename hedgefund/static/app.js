@@ -64,6 +64,7 @@ function arrow(dir) {
 }
 /** A signed figure with its arrow, in the gain or loss colour. */
 function delta(v, text, dp) {
+  if (!isNum(v)) return "\u2013";
   const dir = direction(v, dp == null ? 2 : dp);
   return '<span class="dl ' + dir + '">' + arrow(dir) + esc(text) + "</span>";
 }
@@ -300,6 +301,7 @@ function renderHero() {
     const outage = d.status && d.status.state === "error";
     const words = outage ? "Waiting for prices" : ui.view === "live" ? "Live history starts now" : "Replaying past prices";
     $("hero").className = "hero flat waiting";
+    setText($("ov-h"), ui.view === "live" ? "Live paper fund, fund against buy & hold" : "Fund against buy & hold");
     setHtml($("h-num"), '<span class="wait">' + words + "</span>");
     setHtml($("h-verb"), ""); setHtml($("h-usd"), ""); setText($("h-note"), "");
     const why = outage ? "No prices yet, so the replay cannot run." : ui.view === "live" ? "The chart starts with the next price check." : "Replaying " + dataWord(d) + " past prices.";
@@ -328,12 +330,16 @@ function renderHero() {
   renderPairs(true);
   drawMain();
 }
+/** Which result the headline is about: the replay and the live fund can point in opposite directions. */
+const questionWords = (solo) => (ui.view === "live" ? "Live paper fund" : replayTag()) + ", " + (solo ? plainName(solo.s) : "fund") + " against buy & hold";
+const replayTag = () => (replayReady(ui.data) ? replaySpan(ui.data.backtest).replace(/ (\w+?)s?$/, "-$1") + " replay" : "Replay");
 /** The headline: the whole period's result, for the fund or for one robot on its own. */
 function renderAnswer() {
   const d = ui.data, last = hero.pts[hero.pts.length - 1], solo = soloRobot(), live = ui.view === "live";
   const value = solo ? hero.base * (1 + solo.ret / 100) : last.f;
   const gap = gapPct(value, last.h), cls = direction(gap, 2);
   $("hero").className = "hero " + cls;
+  setText($("ov-h"), questionWords(solo));
   setHtml($("h-num"), bigNumber(gap));
   setHtml($("h-verb"), arrow(cls) + "<span>" + VERB_WORDS[cls] + "</span>" + (solo ? '<span class="wh">' + esc(plainName(solo.s)) + " alone</span>" : ""));
   const bt = d.backtest || {};
@@ -389,14 +395,14 @@ function showMoment() {
 function renderMini() {
   const end = hero.pts[hero.pts.length - 1];
   const gap = gapPct(end.f, end.h), cls = direction(gap, 2);
-  setHtml($("mini-verdict"), "<b>" + arrow(cls) + esc(signedNum(gap, 2)) + "%</b><span>vs hold</span>");
+  setHtml($("mini-verdict"), "<b>" + arrow(cls) + esc(signedNum(gap, 2)) + "%</b><span>vs hold, " + (ui.view === "live" ? "live" : "replay") + "</span>");
 }
 function renderControls() {
   const d = ui.data, live = $("view-live"), rep = $("view-replay"), span = replaySpan(d.backtest);
   live.disabled = liveCount(d) < 2;
   live.title = liveCount(d) < 2 ? "The live paper fund's history starts with the next update" : "The live paper fund since it started" + (liveIsMeaningful(d) ? "" : " (under " + youngWords(d) + " old: mostly entry fees so far)");
   rep.disabled = !replayReady(d);
-  const tag = replayReady(d) ? span.replace(/ (\w+?)s?$/, "-$1") + " replay" : "Replay";
+  const tag = replayTag();
   setText(rep, tag); setText($("act-replay"), tag);
   $("act-replay").title = "Trades from the replay of the last " + span;
   rep.title = "The last " + span + " of " + dataWord(d) + " prices, replayed with the same code, fees and slippage";
@@ -416,7 +422,7 @@ function renderChips() {
 
 // ---------- the chart: direct handling ----------
 function stopPlay() { cancelAnimationFrame(hero.raf); hero.raf = 0; playLabel(false); }
-function playLabel(on) { setText($("play").querySelector("span"), on ? "Stop" : "Replay from the start"); $("play").setAttribute("aria-pressed", String(on)); }
+function playLabel(on) { setHtml($("play").querySelector("span"), on ? "Stop" : '<span class="w">Replay from the start</span><span class="n">Play</span>'); $("play").setAttribute("aria-label", on ? "Stop the replay" : "Play: replay from the start"); $("play").setAttribute("aria-pressed", String(on)); }
 function play() {
   if (hero.mode === "play") { release(); return; }
   if (!hero.pts.length) return;
@@ -646,7 +652,7 @@ function renderStrategies() {
   const all = scored.length === 2 ? "Both robots" : "All " + scored.length + " robots";
   setText($("strat-h"), !scored.length ? "Strategies" : behind === scored.length ? all + " trail buy-and-hold" + where : behind === 0 ? all + " beat buy-and-hold" + where :
     plainName(scored[0].s) + " beats buy-and-hold, " + (scored.length - behind === 1 ? "the rest trail" : behind + " trail"));
-  setText($("strat-note"), !rows.length ? "" : "Each robot as if it had run the whole fund, over the " + (live ? "live paper fund's life" : "last " + replaySpan(d.backtest) + " of " + dataWord(d) + " prices") + ".");
+  setText($("strat-note"), !rows.length ? "" : !live && !d.backtest ? "Each robot's result appears once the replay has run." : "Each robot as if it had run the whole fund, over the " + (live ? "live paper fund's life" : "last " + replaySpan(d.backtest) + " of " + dataWord(d) + " prices") + ".");
   if (!rows.length) { setHtml(box, '<p class="empty">No strategies yet</p>'); return; }
   const holdRet = rows[0].holdRet, holdFall = live ? null : bt.benchmark_max_drawdown_pct;
   const reach = Math.max(0.5, ...rows.flatMap((x) => [x.ret, x.holdRet]).filter(isNum).map(Math.abs));
@@ -657,7 +663,7 @@ function renderStrategies() {
     rows.map(({ s, ret, vs, trades, winRate, fall }) => '<tr role="row"><th scope="row" role="rowheader"><b>' + esc(plainName(s)) + "</b><p>" + esc(PLAIN_HOW[s.id] || s.description || "") + '</p><span class="btns">' +
       '<button type="button" class="link" popovertarget="pop-' + esc(s.id) + '" aria-label="How the ' + esc(plainName(s)) + ' works">' + DETAILS_SVG + "Details</button>" +
       '<button type="button" class="link" data-solo="' + esc(s.id) + '" aria-label="Show ' + esc(plainName(s)) + ' alone on the chart"' + (isNum(ret) ? "" : " disabled") + ">" + CHART_SVG + "Show on chart</button></span></th>" +
-      cell("Against hold", isNum(vs) ? delta(vs, signedPct(vs)) : '<span class="muted">Waiting for its first signal</span>', "big") +
+      cell("Against hold", isNum(vs) ? delta(vs, signedPct(vs)) : '<small>Waiting for its first signal</small>', "big") +
       cell("Return", (isNum(ret) ? esc(signedPct(ret)) : "\u2013") + returnBar(ret, reach), "ret") +
       cell("Worst fall", isNum(fall) ? esc(signedPct(fall)) : "\u2013") + cell("Trades won", pct0(winRate)) + cell("Trades", isNum(trades) ? esc(fmtNum(trades, 0, 0)) : "\u2013") +
       cell("Invested now", isNum(s.exposure_pct) && s.exposure_pct >= 0.5 ? pct0(s.exposure_pct) : "In cash") + "</tr>").join("") +
@@ -840,6 +846,7 @@ function quoteStatus(mk) {
   const row = (cls, word, rest) => '<span class="qs ' + cls + '"><i class="dot" aria-hidden="true"></i>' + word + "</span><small>" + rest + "</small>";
   const warm = mk.warming_up ? "<small>Warming up: " + esc(fmtNum(mk.warming_up.have, 0, 0)) + " of " + esc(fmtNum(mk.warming_up.need, 0, 0)) + ' candles</small><i class="wb" aria-hidden="true"><i style="width:' + Math.max(0, Math.min(100, mk.warming_up.pct || 0)).toFixed(0) + '%"></i></i>' : "";
   if (mk.error && mk.stale) return row("err", "Fetch failed", esc(src) + (when ? ", last quote " + when : "")) + '<small class="why">' + esc(mk.error) + "</small>" + warm;
+  if (mk.stale && !isNum(mk.price)) return row("late", "Waiting", esc(src) + ", no quote yet") + warm;
   if (mk.stale) return row("late", "Stale", esc(src) + (when ? ", last quote " + when : ", no quote yet")) + warm;
   return row(mk.source === "demo" ? "demo" : "ok", mk.source === "demo" ? "Demo price" : "Live", (mk.source === "demo" ? "Synthetic" : esc(src)) + (when ? ", " + when : "")) + (mk.error ? '<small class="why">Candles unavailable: ' + esc(mk.error) + "</small>" : "") + warm;
 }
@@ -857,7 +864,7 @@ function renderMarkets() {
   const worst = syms.slice().sort((a, b) => nets[a] - nets[b])[0];
   setText($("mkt-h"), !syms.length ? "Markets" : lost === 0 ? "Robots gained on every market" : lost === syms.length ? "Robots lost on every market, most on " + coinName(worst) : "Robots lost on " + lost + " of " + syms.length + " markets");
   const partial = kind === "replay" && d.backtest && d.backtest.account && d.backtest.account.trades > periodTrades(kind).length;
-  setText($("mkt-note"), "Robots' result: realized over the " + (kind === "live" ? "paper fund's life" : "last " + replaySpan(d.backtest) + ", replayed") + (partial ? " (latest " + periodTrades(kind).length + " trades)" : "") + ".");
+  setText($("mkt-note"), "Robots' result: realized over the " + (kind === "live" ? "paper fund's life" : d.backtest ? "last " + replaySpan(d.backtest) + ", replayed" : "replay, once it has run") + (partial ? " (latest " + periodTrades(kind).length + " trades)" : "") + ".");
   if (!markets.length) { setHtml(box, '<p class="empty">Waiting for prices</p>'); return; }
   ui.sparks = Object.fromEntries(markets.map((m) => [m.symbol, (m.sparkline || []).filter(isNum)]));
   const head = ["Market", "Price", "24 hours", "Last 24 hours", "Quote", "Robots' result"];
@@ -1085,7 +1092,7 @@ function renderActivity() {
   const kind = ui.logKind, log = ui.tab === "log", st = periodStats(kind), shown = periodTrades(kind).length;
   setText($("act-h"), st && isNum(st.win) ? fmtNum(st.win, 0, 0) + "% of trades made money" : "Trades");
   const where = kind === "live" ? "Paper fund" : "Replay";
-  setText($("act-stats"), st && isNum(st.trades) ? where + ": " + (st.trades > shown ? "the latest " + shown + " of " + fmtNum(st.trades, 0, 0) + " trades" : fmtNum(st.trades, 0, 0) + (st.trades === 1 ? " trade" : " trades")) + "." : "");
+  setText($("act-stats"), st && isNum(st.trades) ? where + ": " + (st.trades > shown && shown ? "the latest " + shown + " of " + fmtNum(st.trades, 0, 0) + " trades" : fmtNum(st.trades, 0, 0) + (st.trades === 1 ? " trade" : " trades")) + "." : "");
   const lanes = strategies(), low = lanes.filter((s) => isLow(s.id)), high = lanes.filter((s) => !isLow(s.id));
   setHtml($("act-key"), log ? "" : '<span><i class="k up">' + MARK.up + '</i>Sold at a profit</span><span><i class="k down">' + MARK.down + '</i>Sold at a loss</span><span><i class="k buy"></i>Bought</span><span><i class="k held"></i>Time held</span><span><i class="k grp">3</i>Several trades</span>' +
     (low.length && high.length ? "<span>Upper line " + esc(high.map(plainName).join(", ")) + ", lower line " + esc(low.map(plainName).join(", ")) + "</span>" : ""));
