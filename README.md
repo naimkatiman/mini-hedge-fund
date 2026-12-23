@@ -46,6 +46,9 @@ Nothing else.
    git clone https://github.com/naimkatiman/mini-hedge-fund
    cd mini-hedge-fund
    ```
+   **No terminal?** Double-click **`start.bat`** (Windows) or **`start.command`** (Mac) in that
+   folder and skip to step 4. The first time on a Mac, right-click `start.command`, choose
+   **Open**, then **Open** again.
 2. Open a terminal **inside that folder** (the one that contains `fund.py`):
    - **Windows:** open the folder in File Explorer, click the address bar, type `cmd` and press
      Enter.
@@ -63,6 +66,9 @@ Nothing else.
 
 The rest of this page writes `python fund.py`; type `py` (Windows) or `python3` (macOS / Linux)
 instead of `python` if that is what worked for you in step 3.
+
+**Something not working?** Run `python fund.py --doctor`. It checks Python, the data folder, the
+port, your computer's clock and every price source, and says in plain words what to fix.
 
 No internet? Run `python fund.py --demo` to try it on made-up prices (clearly labelled **DEMO**).
 The demo keeps its own fund in `data/demo`, so it never touches your real one.
@@ -207,13 +213,17 @@ and never touches it. If the strategies cannot beat this, they are not adding va
 
 All feeds are public and need no key or account.
 
-| Market | Where the price comes from | Backup | Notes |
-|--------|----------------------------|--------|-------|
-| BTC/USD | Kraken | Coinbase | Coinbase is used after 3 Kraken failures in a row (prices and candles are counted separately) |
-| ETH/USD | Kraken | Coinbase | |
-| SOL/USD | Kraken | Coinbase | |
-| Gold (PAXG) | Kraken PAX Gold | none | Swissquote XAU/USD spot shown beside it as a reference only ("market closed" at weekends, "unavailable" if the feed fails) |
+| Market | Where the price comes from | Backups, in order | Notes |
+|--------|----------------------------|-------------------|-------|
+| BTC/USD | Kraken | Coinbase, then Binance | Coinbase takes over after 3 Kraken failures in a row (prices and candles are counted separately). Binance fills any gap straight away |
+| ETH/USD | Kraken | Coinbase, then Binance | |
+| SOL/USD | Kraken | Coinbase, then Binance | |
+| Gold (PAXG) | Kraken PAX Gold | Binance | Swissquote XAU/USD spot shown beside it as a reference only ("market closed" at weekends, "unavailable" if the feed fails) |
 | Gold (XAU/USD), optional | Twelve Data | none | Only if you set `TWELVE_DATA_API_KEY` (free key); replaces the PAXG price. The daily robots still decide on PAXG's daily candles |
+
+Binance prices come from its public market-data site (`data-api.binance.vision`) and are in USDT, a
+dollar stablecoin that usually trades within 0.1% of the US dollar. It is only used when Kraken
+and Coinbase can't be reached, which happens on some networks and in some countries.
 
 Each card on the dashboard shows which source is active. If a feed is down, the dashboard says so;
 prices are never invented. A price more than 30 minutes old (for example a cached Coinbase page)
@@ -234,6 +244,7 @@ is shown as stale and is never traded on.
 | `--no-browser` | off | Do not open the browser automatically. |
 | `--data-dir` | `./data` (`./data/demo` with `--demo`) | Folder where the fund is saved. |
 | `--export DIR` | off | Do one price check, then write the dashboard to `DIR` as static files (see "Publish a public track record"). |
+| `--doctor` | off | Check everything a first run needs (Python, folder, port, clock, each price source) and exit. Changes nothing. |
 | `--notify-test` | off | Send one test trade alert to the Telegram chat or webhook you set up, then exit. |
 | `--card FILE` | off | With `--long-replay`: also save the result as a picture (SVG). |
 | `--long-replay` | off | Replay both strategies on 15-minute, hourly, 4-hour and daily candles, print the table and exit. Touches no fund. |
