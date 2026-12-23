@@ -10,9 +10,10 @@ strategies can read ``in_position.avg_entry`` and ``in_position.high_since_entry
 from __future__ import annotations
 
 import math
+import statistics
 from dataclasses import dataclass
 
-from .market import Candle
+from .market import DAY, TIMEFRAME, Candle
 
 
 @dataclass(frozen=True)
@@ -70,6 +71,18 @@ def atr(candles: list[Candle], period: int) -> float | None:
     return sum(ranges) / period
 
 
+def volatility(candles: list[Candle], period: int) -> float | None:
+    """Yearly volatility of the last ``period`` close-to-close moves (0.6 means 60% a year)."""
+    if period < 2 or len(candles) < period + 1:
+        return None
+    closes = [candle.c for candle in candles[-period - 1:]]
+    if min(closes) <= 0:
+        return None
+    moves = [math.log(b / a) for a, b in zip(closes, closes[1:])]
+    spacing = statistics.median(b.t - a.t for a, b in zip(candles[-period - 1:], candles[-period:]))
+    return statistics.stdev(moves) * math.sqrt(365 * DAY / spacing) if spacing > 0 else None
+
+
 def format_price(price: float) -> str:
     """47,210 / 57.93 / 0.4321: enough digits to read, no more."""
     if abs(price) >= 1000:
@@ -88,6 +101,7 @@ class Strategy:
     name = "Strategy"
     description = ""
     warmup = 1  # closed candles needed before the first signal
+    timeframe = TIMEFRAME  # seconds per candle this strategy decides on: 15 minutes, or DAY
     params: dict = {}
 
     def __init__(self, **overrides):
@@ -98,6 +112,10 @@ class Strategy:
 
     def signal(self, candles: list[Candle], in_position) -> Signal | None:
         raise NotImplementedError
+
+    def size(self, candles: list[Candle]) -> float:
+        """Share of the slot's money to put into a new position, 0 to 1. The rest stays in cash."""
+        return 1.0
 
     def indicators(self, candles: list[Candle]) -> dict:
         """Current indicator values for the dashboard (None while warming up)."""
@@ -129,8 +147,9 @@ class TrendFollowing(Strategy):
             if before <= 0 < now:
                 return Signal("buy", f"EMA {f} crossed above EMA {s} ({levels})")
             return None
-        if before >= 0 > now:
-            return Signal("sell", f"EMA {f} crossed below EMA {s} ({levels})")
+        if now < 0:  # below at all, not only a fresh cross: a cross missed while off must still sell
+            verb = "crossed" if before >= 0 else "is"
+            return Signal("sell", f"EMA {f} {verb} below EMA {s} ({levels})")
         return self._trailing_stop(candles, in_position)
 
     def _trailing_stop(self, candles, position):
@@ -188,4 +207,62 @@ class MeanReversion(Strategy):
         return {"zscore": zscore([candle.c for candle in candles], self.params["window"])}
 
 
-STRATEGIES: list[Strategy] = [TrendFollowing(), MeanReversion()]
+class VolatilitySized(Strategy):
+    """Puts less money into a market while it is swinging hard, so one wild market cannot sink the fund."""
+
+    def size(self, candles):
+        target, now = self.params["vol_target"], volatility(candles, self.params["vol_window"])
+        if not target:
+            return 1.0
+        return min(1.0, target / now) if now else 0.0
+
+
+class DailyTrend(VolatilitySized, TrendFollowing):
+    id = "trend1d"
+    name = "Daily Trend"
+    description = ("Buys when the 20-day average climbs above the 50-day average, sells when it drops back "
+                   "or the price falls 3 average ranges from its high.")
+    timeframe = DAY
+    params = {**TrendFollowing.params, "vol_target": 0.4, "vol_window": 30}
+
+
+class DailyBreakout(VolatilitySized):
+    id = "breakout1d"
+    name = "Daily Breakout"
+    description = "Buys when a market closes above its highest close of 55 days, sells below its lowest of 20 days."
+    timeframe = DAY
+    params = {"high_days": 55, "low_days": 20, "vol_target": 0.4, "vol_window": 30}
+
+    @property
+    def warmup(self) -> int:
+        return max(self.params["high_days"], self.params["low_days"], self.params["vol_window"]) + 1
+
+    def _levels(self, candles):
+        closes = [candle.c for candle in candles[:-1]]  # today is compared with the days before it
+        return max(closes[-self.params["high_days"]:]), min(closes[-self.params["low_days"]:])
+
+    def signal(self, candles, in_position):
+        if len(candles) < self.warmup:
+            return None
+        close, (high, low) = candles[-1].c, self._levels(candles)
+        if not in_position and close > high:
+            return Signal("buy", f"closed at {format_price(close)}, above its {self.params['high_days']}-day high "
+                                 f"({format_price(high)})")
+        if in_position and close < low:
+            return Signal("sell", f"closed at {format_price(close)}, below its {self.params['low_days']}-day low "
+                                  f"({format_price(low)})")
+        return None
+
+    def indicators(self, candles):
+        if len(candles) < self.warmup:
+            return {}
+        high, low = self._levels(candles)
+        return {"high_55d": high, "low_20d": low}
+
+
+# What a new fund trades. Chosen on 2018-2022 prices, then checked once on 2023-2026 (docs/RESEARCH.md).
+STRATEGIES: list[Strategy] = [DailyTrend(), DailyBreakout()]
+
+# The original 15-minute robots. A fund that was started with them keeps them, so its record stays
+# honest, but new funds do not get them: over 2024-2026 fees took nearly all of their money.
+CLASSIC: list[Strategy] = [TrendFollowing(), MeanReversion()]

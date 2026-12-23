@@ -18,12 +18,14 @@ python fund.py
 
 ![Two simple robots against buy-and-hold over 6 days, 3 weeks, 3 months and 1.5 years](docs/long-replay.svg)
 
-<sub>The long replay on real Kraken prices, 21 Dec 2026: `python fund.py --long-replay`. Over
-1.5 years the trend follower made +1.2% while buying and holding lost 38.2%. Over the last 6 days
-it lost. That is the point: one short test tells you almost nothing.</sub>
+<sub>The long replay on real Kraken prices, 22 Dec 2026: `python fund.py --long-replay`. Over
+1.5 years holding lost 38.3% and fell 58.7% at worst. The two robots returned +0.7% and -4.5% and fell
+about 14% at worst. In rising markets they have made less than holding.</sub>
 
-- **An honest answer in 10 seconds.** A 7-day replay straight away, then the same rules on hourly,
-  4-hour and daily candles, up to 1.5 years, each against buy-and-hold.
+- **An honest answer in 10 seconds.** A replay of the last 1.5 years straight away, then the same rules on
+  faster candles, each against buy-and-hold.
+- **Rules checked on prices held back from the choice.** How they were picked, what they made, and why
+  that is still not proof: [docs/RESEARCH.md](docs/RESEARCH.md).
 - **Then a live forward test.** A $10,000 paper fund keeps trading on prices it has never seen,
   and survives restarts. That is the real test of any backtest.
 - **Fees and slippage are always charged**, and a feed outage is shown as an outage, never
@@ -69,37 +71,32 @@ The demo keeps its own fund in `data/demo`, so it never touches your real one.
 
 Within about 10 seconds:
 
-1. **The answer, in one sentence.** On the first day it is the replay's answer; after a day of
-   live trading it becomes the live one, for example "Your strategies are **beating** buy-and-hold
-   by 1.2 points since Dec 18." (Earlier than that, the live gap mostly reflects the entry fees
-   buy-and-hold pays on everything at once, so it is shown as "too early to tell".)
-2. **A 7-day replay.** Both strategies are run over the last 7 days of real 15-minute prices, and
-   compared with simply buying and holding. This gives you a result straight away instead of
-   waiting days. On the very first run it covers about 6 days, because the first candles are used
-   to warm up the averages; it grows to 7 days as the saved candle history builds up.
+1. **The answer, in one sentence.** For the first month it is the replay's answer, because daily robots
+   trade rarely. After that it is the live one, for example "Your strategies are **beating** buy-and-hold
+   by 1.2% since Dec 18."
+2. **A replay of about 1.5 years.** Both strategies are run over real daily prices and compared with simply
+   buying and holding, so you have a result straight away.
 3. **A live paper fund** with $10,000 that keeps trading forward, checking prices every minute.
    This is the honest test: does the replay hold up on prices it has never seen?
-4. **Strategy cards** with profit or loss, win rate, number of trades, and the replay result beside
-   the live result.
+4. **Strategy cards** with profit or loss, win rate, number of trades, the worst fall, and the replay
+   result beside the live result.
 5. **Market cards** for BTC, ETH, SOL and GOLD: price, change over the last 24 hours (measured
-   from the candle 24 hours back, the same way for every source), a small chart, and what each
-   strategy currently sees ("Trend: up", "z-score -0.4: near average").
+   from the candle 24 hours back, the same way for every source), a small chart, and what the robots made there.
 6. **Open positions, a trade list** with the reason for every trade (download as CSV), and an
    activity feed.
 
 The terminal also prints one line per price check:
 
 ```
-12:01:00  equity $10,231.40 (+2.31%)  BTC 47,215  ETH 1,562  SOL 57.9  GOLD 3,658  | 1 trade: trend BUY 0.021 BTC @ 47,215
+12:01:00  equity $10,231.40 (+2.31%)  BTC 47,215  ETH 1,562  SOL 57.9  GOLD 3,658  | 1 trade: trend1d BUY 0.021 BTC @ 47,215
 ```
 
 ## Does it hold up? (long replays)
 
-Seven days can be luck. So the dashboard also replays both strategies on longer candles: about
-**3 weeks of hourly candles, 3 months of 4-hour candles and 1.5 years of daily candles**, with the
-same code, fees and slippage. The **Does it hold up?** table shows each strategy against
-buy-and-hold in every period, and says plainly when neither beats it. A strategy that wins on one
-candle size and loses on the rest is probably luck.
+The fund trades once a day. The dashboard also replays both strategies on faster candles: about
+**6 days of 15-minute candles, 3 weeks of hourly candles and 3 months of 4-hour candles**, with the same
+code, fees and slippage. The **Does it hold up?** table shows each strategy against buy-and-hold in every
+period, and says plainly when neither beats it.
 
 You can also get the table straight in the terminal, without starting a fund:
 
@@ -108,21 +105,23 @@ python fund.py --long-replay
 ```
 
 ```
-Candles  Period     Buy & hold  Trend Following          Mean Reversion
--------  ---------  ----------  -----------------------  -------------------------
-15m      7 days     +1.31%      -3.24% lost (45 trades)  -5.97% lost (101 trades)
-1h       3 weeks    +0.83%      -5.77% lost (52 trades)  -6.26% lost (84 trades)
-4h       3 months   +4.22%      -0.18% lost (51 trades)  +2.36% lost (96 trades)
-1d       1.5 years  -14.25%     -8.95% beat (57 trades)  +19.35% beat (115 trades)
+Candles  Period     Buy & hold  Daily Trend              Daily Breakout
+-------  ---------  ----------  -----------------------  -----------------------
+15m      6 days     +3.97%      -1.18% lost (45 trades)  -1.06% lost (40 trades)
+1h       3 weeks    -14.68%     -7.54% beat (58 trades)  -8.22% beat (48 trades)
+4h       3 months   -40.89%     -8.02% beat (19 trades)  -9.07% beat (26 trades)
+1d       1.5 years  -38.31%     +0.70% beat (34 trades)  -4.51% beat (44 trades)
+
+Daily Trend beat buy-and-hold in 3 of 4 periods, up to 1.5 years.
+Worst fall over 1.5 years: Daily Trend -14.1%, Daily Breakout -13.8%, buy and hold -58.7%.
 ```
 
 Add `--card result.svg` to also save the result as a 1200 x 630 picture, sized for link previews
 and posts. On the dashboard, **Save as picture** under the table does the same as a PNG.
 
-(That example is `--long-replay --demo`, on made-up prices. Run it without `--demo` for today's
-real answer.) The long replays use Kraken's newest 720 candles at each size, with Coinbase as the
-backup for hourly and daily candles. They are refreshed every 6 hours and never touch your paper
-fund.
+(Real Kraken prices on 22 December 2026.) The long replays use Kraken's newest 720 candles at each size,
+with Coinbase as the backup for hourly and daily candles. They are refreshed every 6 hours and never touch
+your paper fund.
 
 ## Trade alerts on your phone (optional)
 
@@ -130,7 +129,7 @@ Get a message every time the paper fund trades, with the reason and where the fu
 against buy-and-hold:
 
 ```
-Trend Following bought 0.021 BTC at $47,215.00.
+Daily Trend bought 0.021 BTC at $47,215.00.
 Why: EMA 20 crossed above EMA 50.
 Paper fund: $10,231.40 (+2.31%), +1.20 points against buy-and-hold.
 ```
@@ -177,22 +176,28 @@ small). The page says plainly that it is a published paper fund. For trade alert
 ## How the two strategies work
 
 The $10,000 is split equally between the strategies, and each strategy splits its share equally
-across the four markets. Each strategy only looks at **finished** 15-minute candles, so it trades
-at most once per market every 15 minutes.
+across the four markets. Each strategy only looks at **finished** daily candles, so it decides once a day,
+just after midnight UTC.
 
-**Trend Following** ("ride the wave")
-Buys when the short-term average price (last 20 candles) climbs above the long-term average (last
-50 candles), and sells when it drops back below. The dashboard calls these averages **EMA 20** and
-**EMA 50** (exponential moving averages, which give recent candles more weight). A trailing stop,
-on by default, also sells if the price falls a long way (3x its typical 15-minute range, the
-"ATR") from its best level since the buy; set `atr_stop` to 0 in `hedgefund/strategies.py` to
-turn it off.
+**Daily Trend** ("ride the wave")
+Buys when the average price of the last 20 days climbs above the average of the last 50. The dashboard calls
+these **EMA 20** and **EMA 50** (averages that give recent days more weight). Sells when the 20-day average is
+below the 50-day one, or when the price closes a long way (3x its typical daily range, the "ATR") under its
+best close since the buy.
 
-**Mean Reversion** ("buy the dip, sell the bounce")
-Measures how far the price is from its recent 20-candle average. That distance is the
-**z-score**: 0 means right at the average, -2 means 2 standard deviations below it. When the
-price is unusually low (a z-score below -2), it buys. It sells when the price gets back to
-average, or if the price falls 4% below where it bought (stop-loss).
+**Daily Breakout** ("buy strength")
+Buys when a market closes above its highest close of the last 55 days. Sells when it closes below its lowest
+close of the last 20.
+
+**Both put in less money when prices swing hard.** A market that swings up to 40% a year gets its full share.
+One that swings 80% gets half, and the rest stays in cash. That is the main reason their falls are smaller.
+
+**When a fund starts, or was off for days,** each rule goes straight to the position it would hold now. It
+joins a move that is already running, or sells if the move ended while the fund was off.
+
+**Funds you started earlier** keep the original 15-minute robots (Trend Following and Mean Reversion), so
+their record stays honest. Fees took nearly all of their money in a 3-year test, so
+`python fund.py --reset` is worth it: it wipes that fund and starts one with the daily robots.
 
 **Buy & Hold** is the yardstick, not a strategy: it puts equal money into every market on day one
 and never touches it. If the strategies cannot beat this, they are not adding value.
@@ -246,10 +251,8 @@ and `MHF_WEBHOOK_URL` for trade alerts.
   scheduled `--once` while the dashboard is open) stops with "This fund is already running".
 - Start it again and you see "Resumed fund from 2026-12-18, equity $10,231.40". Positions, trades
   and history continue where they left off, and no candle is ever traded twice.
-- The fund only trades while the program is running. Candles that arrive up to an hour late (a
-  slow feed, or an hourly `--once` job) are still checked, in order, and filled at the current
-  price. Anything older, such as the hours your computer was off, is skipped with a note in the
-  activity feed: it does not go back and make trades it missed.
+- The fund only trades while the program is running. If it was off, the daily robots go straight to the
+  position their rule holds now, at the current price. They do not go back and make trades they missed.
 - A demo fund and a live fund never share a folder: resuming one as the other is refused.
 - To start over: `python fund.py --reset`, or the **Reset fund** button at the bottom of the
   dashboard. To keep an old fund, use a different `--data-dir` instead.
@@ -267,7 +270,8 @@ new `--data-dir`) to give the new strategy its own share of the money.
 class Breakout(Strategy):
     id = "breakout"
     name = "Breakout"
-    description = "Buys when the price closes above its 50-candle high, sells below its 50-candle low."
+    description = "Buys when the price closes above its 50-day high, sells below its 50-day low."
+    timeframe = DAY  # leave this out to decide every 15 minutes (fees add up fast)
     warmup = 51
     params = {"lookback": 50}
 
@@ -275,14 +279,15 @@ class Breakout(Strategy):
         n = self.params["lookback"]
         last, window = candles[-1].c, [c.c for c in candles[-n - 1:-1]]
         if not in_position and last > max(window):
-            return Signal(action="buy", reason=f"closed at {last:,.2f}, above {n}-candle high")
+            return Signal(action="buy", reason=f"closed at {last:,.2f}, above {n}-day high")
         if in_position and last < min(window):
-            return Signal(action="sell", reason=f"closed at {last:,.2f}, below {n}-candle low")
+            return Signal(action="sell", reason=f"closed at {last:,.2f}, below {n}-day low")
         return None
 ```
 
 `candles` holds only finished candles, oldest first (each has `t`, `o`, `h`, `l`, `c`, `v`).
-Return a `Signal` to trade or `None` to wait. Long or flat only: "sell" closes the position.
+Return a `Signal` to trade or `None` to wait. Long or flat only: "sell" closes the position. Add a `size(self, candles)`
+method returning 0 to 1 to put in only part of the money.
 
 ## FAQ
 
@@ -303,15 +308,13 @@ shorting and no leverage, so it can never lose more than it put in, and the resu
 with buy-and-hold.
 
 **Why did nothing trade yet?**
-That is normal. The strategies only act on finished 15-minute candles and only when their rule is
-met: Trend Following waits for the 20-candle average to cross the 50-candle average, which may take
-hours or days; Mean Reversion waits for an unusually large dip. The 7-day replay shows how often
-they traded recently, and each market card shows how close each rule is to firing.
+That is normal. The strategies decide once a day and stay in cash while a market is falling, which can last
+for months. The replay shows how often they traded over the last 1.5 years.
 
 **Why is buy-and-hold already negative when nothing has happened?**
 On the first day the live "Buy & hold (live)" figure starts around -0.31%: that is the fee and
 slippage it paid to buy everything at once. The strategies pay theirs only when they trade. This
-is why the live verdict waits a day before it replaces the replay's answer.
+is why the live verdict waits a month before it replaces the replay's answer.
 
 **What do "points", "max drawdown" and "Sharpe ratio" mean?**
 "Beating buy-and-hold by 1.2 points" means the strategies' return minus buy-and-hold's return,
@@ -326,13 +329,13 @@ internet needed).
 
 ## Honest limitations
 
-- **Seven days is a tiny sample.** A good or bad replay can be luck. The long replays help, but
-  even 1.5 years is one market regime. Watch the live fund for weeks before drawing conclusions.
-- **The long replays are still replays.** The strategies' settings were not tuned on them, but
-  every replay looks back at prices that are already known. Only the live fund is a true test.
+- **The profit is not proven.** On prices held back from the choice, a rule with no edge would have done this
+  well about 8% of the time. Details: [docs/RESEARCH.md](docs/RESEARCH.md).
+- **They can trail for years.** From 2023 to 2026 holding made more, with a much deeper fall.
+- **Every replay looks back** at prices that are already known. Only the live fund is a true test.
 - **Simulated fills.** Trades fill at the last price plus fixed slippage (0.05%) and Kraken's taker
   fee (0.26%). Real orders can fill worse, especially in fast markets.
-- **15-minute candles only.** It does not react to moves inside a candle.
+- **One decision a day.** It does not react to a crash until the daily candle has closed.
 - **It only trades while running.** Sleep, shutdowns and network outages leave gaps.
 - **PAXG is not spot gold.** It usually tracks within a fraction of a percent, but not always.
 - **Free public feeds** can be slow, rate-limited or down. Outages are shown, never hidden.

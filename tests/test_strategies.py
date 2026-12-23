@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from support import make_candles
 
 from hedgefund.strategies import (
-    STRATEGIES, MeanReversion, Signal, Strategy, TrendFollowing, atr, ema_series, format_price, sma, zscore,
+    CLASSIC as STRATEGIES, MeanReversion, Signal, Strategy, TrendFollowing, atr, ema_series, format_price, sma, zscore,
 )
 
 

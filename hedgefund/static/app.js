@@ -9,7 +9,9 @@ const POLL_MS = 10000;
 /** A published track record (``--export``): a static copy of the page that reads state.json, refreshed hourly. */
 const STATIC = document.documentElement.dataset.static === "1";
 const STATIC_POLL_MS = 5 * 60 * 1000;
-const LIVE_VERDICT_MIN_MS = 24 * 3600e3; // before a day, the live comparison mostly measures entry fees
+const DAY_S = 86400;
+// before this, the live comparison mostly measures entry fees: a day for 15-minute robots, a month for daily ones
+const liveMinDays = (d) => ((d.strategies || []).some((s) => s.timeframe >= DAY_S) ? 30 : 1);
 const ROWS = 8;
 const SVG_NS = "http://www.w3.org/2000/svg";
 const MINUS = "\u2212";
@@ -91,6 +93,7 @@ function until(iso) {
   return m < 60 ? m + "m " + String(s % 60).padStart(2, "0") + "s" : Math.floor(m / 60) + "h " + (m % 60) + "m";
 }
 const dateFmt = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
+const monthFmt = new Intl.DateTimeFormat(undefined, { month: "short", year: "numeric" });
 const fullFmt = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 const clockFmt = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
 const fullTime = (iso) => { const t = toMs(iso); return t == null ? "\u2013" : fullFmt.format(t); };
@@ -109,8 +112,15 @@ function durationWords(ms) {
 function replaySpan(bt) {
   const ms = bt ? toMs(bt.to) - toMs(bt.from) : NaN;
   if (!isFinite(ms) || ms <= 0) return "7 days";
+  if (ms >= 60 * 864e5) return Math.round(ms / 864e5 / 30.44) + " months";
   return ms >= 36 * 3600e3 ? Math.round(ms / 864e5) + " days" : durationWords(ms);
 }
+/** The replay's length for a button: "7D", "18M". */
+function replayTag(bt) {
+  const days = bt ? Math.round((toMs(bt.to) - toMs(bt.from)) / 864e5) : NaN;
+  return !(days > 0) ? "7D" : days < 60 ? days + "D" : Math.round(days / 30.44) + "M";
+}
+const youngWords = (d) => (liveMinDays(d) > 1 ? "a month" : "a day");
 function sameDay(a, b) { const x = new Date(a), y = new Date(b); return x.getFullYear() === y.getFullYear() && x.getMonth() === y.getMonth() && x.getDate() === y.getDate(); }
 function dayLabel(t) {
   const now = Date.now();
@@ -126,10 +136,12 @@ function sinceWords(iso) {
 }
 const strategies = () => (ui.data && ui.data.strategies) || [];
 const strategyName = (id) => { const s = strategies().find((x) => x.id === id); return s ? s.name : id; };
-const STRAT_ICONS = { trend: "trend", meanrev: "meanrev" };
+const STRAT_ICONS = { trend: "trend", meanrev: "meanrev", trend1d: "trend", breakout1d: "live" };
 /** Plain names on the face; the engine's names (and their jargon) live behind the (i). */
-const STRAT_NAMES = { trend: "Trend follower", meanrev: "Dip buyer" };
-const STRAT_SHORT = { trend: "Trends", meanrev: "Dips" };
+const STRAT_NAMES = { trend: "Trend follower", meanrev: "Dip buyer", trend1d: "Trend follower", breakout1d: "Breakout buyer" };
+const STRAT_SHORT = { trend: "Trends", meanrev: "Dips", trend1d: "Trends", breakout1d: "Breakouts" };
+/** The second robot's trades sit on the lower half of the timeline. */
+const isLow = (id) => id === "meanrev" || id === "breakout1d";
 const plainName = (s) => STRAT_NAMES[s.id] || s.name || s.id;
 const shortName = (s) => STRAT_SHORT[s.id] || s.name || s.id;
 const COIN_ICONS = { BTC: "coin-btc-face", ETH: "coin-eth-face", SOL: "coin-sol-face", GOLD: "gold-face" };
@@ -254,7 +266,7 @@ document.addEventListener("error", (e) => {
 /** Warm the image cache with the stills the first screens use, before the data (and the markup) arrives. */
 function preloadIcons() {
   const suffix = isLight() ? "-light" : "";
-  ["trend", "meanrev", "coin-btc-face", "coin-eth-face", "coin-sol-face", "gold-face"].forEach((n) => {
+  ["trend", "meanrev", "live", "coin-btc-face", "coin-eth-face", "coin-sol-face", "gold-face"].forEach((n) => {
     const im = new Image();
     im.decoding = "async";
     im.src = ICONS + n + suffix + ".png";
@@ -333,8 +345,8 @@ function renderBanners() {
 }
 // ---------- the verdict (words for screen readers, the header chip and titles) ----------
 function liveAge(d) { const t = toMs(d.account && d.account.inception); return t == null ? 0 : Math.max(0, Date.now() - t); }
-/** The live result becomes the headline after a day; earlier the 7-day replay answers the question. */
-function liveIsMeaningful(d) { return (d.equity_curve || []).length >= 2 && liveAge(d) >= LIVE_VERDICT_MIN_MS; }
+/** The live result becomes the headline after liveMinDays; earlier the replay answers the question. */
+function liveIsMeaningful(d) { return (d.equity_curve || []).length >= 2 && liveAge(d) >= liveMinDays(d) * 864e5; }
 /** The headline gap, a true percentage: how far one value sits above (+) or below (-) buy-and-hold's value. */
 const gapPct = (v, hold) => (isNum(v) && isNum(hold) && hold > 0 ? (v / hold - 1) * 100 : null);
 /** The same gap from two returns (in %): (1 + a) / (1 + b) - 1. */
@@ -350,7 +362,7 @@ function verdictSentence(d, view, fundPct, holdPct) {
   const pts = Math.abs(c.gap).toFixed(2) + "% of buy-and-hold's value";
   if (view === "live") {
     return "Since the fund started, your strategies are " + c.word + " buy-and-hold" + (c.gap ? " by " + pts : "") + " (" + signedPct(fundPct) + " vs " + signedPct(holdPct) + ")." +
-      (liveIsMeaningful(d) ? "" : " Under a day old, so this mostly measures entry fees.");
+      (liveIsMeaningful(d) ? "" : " Too early to tell: under " + youngWords(d) + " old, so this mostly measures entry fees.");
   }
   const verb = { beating: "beaten", trailing: "trailed", "level with": "matched" }[c.word];
   return "Over the last " + replaySpan(d.backtest) + " of " + dataWord(d) + " prices, these strategies would have " + verb + " buy-and-hold" +
@@ -382,7 +394,7 @@ const hero = {
 };
 function chooseDefaultView() {
   if (ui.viewChosen || !ui.data) return;
-  // the towers show what the verdict is based on: the replay until the live fund is a day old
+  // the towers show what the verdict is based on: the replay until the live fund is old enough (liveMinDays)
   const live = (ui.data.equity_curve || []).length;
   const replayReady = ui.data.backtest && (ui.data.backtest.equity_curve || []).length >= 2;
   ui.view = liveIsMeaningful(ui.data) || !replayReady ? (live >= 2 || !replayReady ? "live" : "replay") : "replay";
@@ -465,9 +477,9 @@ function renderHero() {
     hero.pts = []; hero.key = null;
     const outage = d.status && d.status.state === "error";
     heroEl.className = "hero flat waiting";
-    patch($("h-num"), '<span class="wait">' + (outage ? "Waiting for prices" : ui.view === "live" ? "Live history starts now" : "Replaying 7 days") + "</span>", "");
+    patch($("h-num"), '<span class="wait">' + (outage ? "Waiting for prices" : ui.view === "live" ? "Live history starts now" : "Replaying past prices") + "</span>", "");
     $("h-verb").innerHTML = ""; $("h-usd").innerHTML = "";
-    $("verdict-sr").textContent = outage ? "No prices yet, so the 7-day replay cannot run." : "Replaying the last 7 days of " + dataWord(d) + " prices.";
+    $("verdict-sr").textContent = outage ? "No prices yet, so the replay cannot run." : "Replaying " + dataWord(d) + " past prices.";
     $("ov").hidden = true;
     $("scrub").hidden = true;
     renderChips();
@@ -527,9 +539,13 @@ function renderControls() {
   const d = ui.data;
   const liveCount = (d.equity_curve || []).length;
   $("view-live").disabled = liveCount < 2;
-  $("view-live").title = liveCount < 2 ? "All: the live paper fund's history starts with the next update" : "All: the live paper fund since it started" + (liveIsMeaningful(d) ? "" : " (under a day old: mostly entry fees so far)");
+  $("view-live").title = liveCount < 2 ? "All: the live paper fund's history starts with the next update" : "All: the live paper fund since it started" + (liveIsMeaningful(d) ? "" : " (under " + youngWords(d) + " old: mostly entry fees so far)");
   $("view-replay").disabled = !(d.backtest && (d.backtest.equity_curve || []).length >= 2);
-  $("view-replay").title = "7D: the last " + replaySpan(d.backtest) + " of " + dataWord(d) + " prices, replayed with the same code, fees and slippage";
+  const tag = replayTag(d.backtest);
+  setHtml($("view-replay"), tag);
+  setHtml($("act-replay"), tag);
+  $("act-replay").title = "Trades from the replay of the last " + replaySpan(d.backtest);
+  $("view-replay").title = tag + ": the last " + replaySpan(d.backtest) + " of " + dataWord(d) + " prices, replayed with the same code, fees and slippage";
   $("view-live").setAttribute("aria-pressed", String(ui.view === "live"));
   $("view-replay").setAttribute("aria-pressed", String(ui.view === "replay"));
 }
@@ -599,7 +615,9 @@ function display(v) {
   const heroEl = $("hero");
   heroEl.className = "hero " + cls + (past ? " past" : "") + (v.solo ? " solo" : "");
   // the moment shown is named once, in the verdict line: "on 18 Dec" while looking back, the robot's name when soloed
-  const when = v.solo ? '<span class="wh">' + esc(plainName(v.solo.s)) + " alone</span>" : past ? '<span class="wh">on ' + esc(dayFmt.format(v.t)) + "</span>" : "";
+  const when = v.solo ? '<span class="wh">' + esc(plainName(v.solo.s)) + " alone</span>" : past ? '<span class="wh">on ' + esc(dayFmt.format(v.t)) + "</span>" :
+    // a replay's gap is about past prices: say so beside the number, not only on the period button
+    ui.view === "replay" ? '<span class="wh">replaying ' + esc(replaySpan(ui.data.backtest)) + "</span>" : "";
   setHtml($("h-num"), bigNumber(gap));
   setHtml($("h-verb"), arrow(cls) + "<span>" + VERB_WORDS[cls] + "</span>" + when);
   const fr = (v.f / base - 1) * 100, hr = (v.h / base - 1) * 100;
@@ -740,7 +758,7 @@ function buildStrip() {
     '<g clip-path="url(#sc-past)">' + body + '</g><g class="fut" clip-path="url(#sc-fut)">' + body + "</g>";
   hero.strip = { smp, Y };
   $("scrub").title = "Fund (coloured) against buy-and-hold (grey) over the period; the dashed line is the " + money(hero.base, { dp: 0 }) + " start. Point or drag to look back.";
-  const t0 = $("sc-t0"), d0 = dayFmt.format(hero.t0);
+  const t0 = $("sc-t0"), d0 = (hero.t1 - hero.t0 > 300 * 864e5 ? monthFmt : dayFmt).format(hero.t0);
   if (t0.textContent !== d0) t0.textContent = d0;
   t0.title = "Start of the period: " + fullFmt.format(hero.t0) + " (" + spanWords(hero.t1 - hero.t0) + ")";
 }
@@ -1066,16 +1084,17 @@ function setView(view) {
 /** Date labels: whole days on a week, round hours on a day. */
 function tickTimes(t0, t1, max) {
   const H = 3600e3, span = t1 - t0;
-  const steps = [H, 2 * H, 3 * H, 6 * H, 12 * H, 24 * H, 48 * H, 72 * H, 168 * H];
+  const steps = [H, 2 * H, 3 * H, 6 * H, 12 * H, 24 * H, 48 * H, 72 * H, 168 * H, 336 * H, 728 * H, 1456 * H, 2184 * H, 4368 * H, 8736 * H];
   const off = new Date(t0).getTimezoneOffset() * 60e3;
   const pad = span * 0.04;
   const list = (step) => { const out = []; for (let t = Math.ceil((t0 + pad - off) / step) * step + off; t <= t1 - pad; t += step) out.push(t); return out; };
-  const step = steps.find((s) => list(s).length <= max) || 168 * H;
+  const step = steps.find((s) => list(s).length <= max) || steps[steps.length - 1];
   let prevMonth = null;
   return list(step).map((t) => {
     const dt = new Date(t);
     let label;
-    if (step >= 24 * H) {
+    if (span > 300 * 24 * H) label = monthFmt.format(dt); // over a year on the axis: "Oct 2025"
+    else if (step >= 24 * H) {
       label = prevMonth === dt.getMonth() ? String(dt.getDate()) : dateFmt.format(dt);
       prevMonth = dt.getMonth();
     } else label = clockFmt.format(dt);
@@ -1159,9 +1178,11 @@ function miniBar(pct) {
 }
 
 // ---------- strategies: each card is the hero's question for one robot, no jargon on the face ----------
-const PARAM_NAMES = { fast: "Fast EMA", slow: "Slow EMA", atr_period: "ATR period", atr_stop: "Trailing stop (x ATR)", window: "Average window", entry_z: "Buy below z-score", exit_z: "Sell at z-score", stop_pct: "Stop-loss %" };
+const PARAM_NAMES = { fast: "Fast EMA", slow: "Slow EMA", atr_period: "ATR period", atr_stop: "Trailing stop (x ATR)", window: "Average window", entry_z: "Buy below z-score", exit_z: "Sell at z-score", stop_pct: "Stop-loss %", high_days: "Buy above the high of (days)", low_days: "Sell below the low of (days)", vol_target: "Full size up to yearly swings of", vol_window: "Swings measured over (days)" };
 const PLAIN_HOW = {
   trend: "Buys when a market starts climbing and holds while it keeps going up. Sells when the climb fades.",
+  trend1d: "Looks once a day. Buys when a market starts climbing and holds while it keeps going up. Puts in less money when prices swing hard.",
+  breakout1d: "Looks once a day. Buys when a market closes at its highest in 55 days and sells at its lowest in 20. Puts in less money when prices swing hard.",
   meanrev: "Buys when a price drops well below its usual level and sells once it bounces back.",
 };
 const PLAY_SVG = '<svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 2.8v10.4L13 8z" fill="currentColor"></path></svg>';
@@ -1182,8 +1203,9 @@ function renderStrategies() {
   });
   rows.sort((a, b) => (isNum(b.vs) ? b.vs : -Infinity) - (isNum(a.vs) ? a.vs : -Infinity));
   const scored = rows.filter((x) => isNum(x.vs)), behind = scored.filter((x) => x.vs < 0).length;
+  const where = kind === "replay" ? " in the replay" : "";
   const all = scored.length === 2 ? "Both robots" : "All " + scored.length + " robots";
-  setHeading("strat-h", !scored.length ? "Strategies" : behind === scored.length ? all + " trail buy-and-hold" : behind === 0 ? all + " beat buy-and-hold" :
+  setHeading("strat-h", !scored.length ? "Strategies" : behind === scored.length ? all + " trail buy-and-hold" + where : behind === 0 ? all + " beat buy-and-hold" + where :
     plainName(scored[0].s) + " beats buy-and-hold, " + (scored.length - behind === 1 ? "the rest trail" : behind + " trail"));
   // one shared scale for every card's bars, centred on zero, and one for every card's trade bars
   const reach = Math.max(0.5, ...rows.flatMap((x) => [x.ret, x.holdRet]).filter(isNum).map(Math.abs));
@@ -1209,9 +1231,13 @@ function renderStrategies() {
     // the small facts as small visuals: a ring for wins, a bar for activity, dots for money in the market
     // only "wins" keeps a word: the trade count and the share invested read from their glyphs (names on hover)
     const tradesN = isNum(trades) ? trades : null;
+    // the biggest drop from a high, beside holding's: what these rules are for
+    const holdFall = (d.backtest || {}).benchmark_max_drawdown_pct;
+    const fall = !liveBasis && r && isNum(r.max_drawdown_pct) ? '<span class="mm" title="' + esc("Biggest drop from a high in the replay" + (isNum(holdFall) ? ". Holding fell " + fmtNum(Math.abs(holdFall), 0, 0) + "%" : "")) + '">fell <b>' + esc(fmtNum(Math.abs(r.max_drawdown_pct), 0, 0)) + "%</b> at worst</span>" : "";
     const meta = [
       '<span class="mm" title="' + esc((isNum(winRate) ? fmtNum(winRate, 0, 0) + "% of" : "Share of") + " closed trades made money") + '">' + '<span class="ring">' + ring(winRate) + "</span><b>" + (isNum(winRate) ? esc(fmtNum(winRate, 0, 0)) + "%" : "\u2013") + "</b> won</span>",
       '<span class="mm" title="Trades in this period"><b>' + esc(String(tradesN == null ? "\u2013" : tradesN)) + "</b> trades</span>",
+      fall,
       '<span class="mm" title="' + esc(fmtNum(exposure, 0, 0) + "% of its money is in the market now") + '">' + (exposure < 0.5 ? "in cash now" : "<b>" + esc(fmtNum(exposure, 0, 0)) + "%</b> invested now") + "</span>",
     ].join("");
     const head = '<h3>' + esc(plainName(s)) + '</h3><button type="button" class="info" popovertarget="pop-' + esc(s.id) + '" aria-label="How the ' + esc(plainName(s)) + ' works" title="How it works">' + INFO_SVG + "</button>" +
@@ -1310,7 +1336,8 @@ function renderHoldsUp() {
   const errs = Object.keys(rb.errors || {});
   const foot = [];
   if (errs.length) foot.push(errs.map((k) => (CANDLE_WORDS[k] || k)).join(", ").replace(/^./, (c) => c.toUpperCase()) + " not available right now.");
-  foot.push("Same code, fees and slippage as the paper fund. Long or flat only." + (longest ? " A strategy that only wins on one candle size is probably luck." : ""));
+  const daily = strategies.some((s) => s.timeframe >= DAY_S);
+  foot.push("Same code, fees and slippage as the paper fund. Long or flat only." + (!longest ? "" : daily ? " The paper fund trades on daily candles; the faster rows show what trading more often costs." : " A strategy that only wins on one candle size is probably luck."));
   if (rb.computed_at) { const a = ago(rb.computed_at); foot.push("Updated " + (a === "now" ? "just now" : a + " ago") + "."); }
   setHtml($("hu-foot"), esc(foot.join(" ")));
   $("hu-share").hidden = rb.pending || !periods.length;
@@ -1393,7 +1420,7 @@ function marketSpark(values, dir) {
     '<i class="ms-knob ' + dir + '" style="top:' + (lastY / 40 * 100).toFixed(2) + '%"></i>' +
     '<i class="ms-cur" hidden><i></i></i><span class="ms-flag num" hidden></span>';
 }
-/** Which trades the lower sections speak about: the replay until the live fund is a day old (the same rule as the timeline). */
+/** Which trades the lower sections speak about: the replay until the live fund is old enough (the same rule as the timeline). */
 function tradeKind() {
   const d = ui.data, live = d.trades || [], rep = (d.backtest && d.backtest.trades) || [];
   if (ui.tabChosen && ui.tab !== "log") return ui.tab === "trades" ? "live" : "replay";
@@ -1449,7 +1476,7 @@ function renderMarkets() {
     const ref = mk.reference;
     // the robots on this market over the same period as the trades: the link back to "did they beat holding?"
     const net = nets[mk.symbol];
-    const robTitle = "Realized by the robots on " + coinName(mk.symbol) + " over the " + (kind === "live" ? "paper fund's life" : "7-day replay");
+    const robTitle = "Realized by the robots on " + coinName(mk.symbol) + " over the " + (kind === "live" ? "paper fund's life" : "last " + replaySpan(d.backtest) + ", replayed");
     // the robots' result on this market leads the card, top right, in the section headline's colour
     const robHtml = isNum(net)
       ? '<span class="rob ' + direction(net, 0) + '" title="' + esc(robTitle) + '">' + BOT_SVG + '<span class="sr-only">Robots</span><b>' + arrow(direction(net, 0)) + esc(money(net, { sign: true, dp: 0 })) + "</b></span>"
@@ -1672,7 +1699,7 @@ function timeline(kind) {
     }
     let track = '<i class="tl-line"></i>';
     for (const sp of spans) {
-      track += '<i class="tl-span' + (sp.open ? " open" : "") + (sp.s === "meanrev" ? " lo" : "") + '" style="left:calc(' + X(sp.a) + " + 1px);width:max(2px, calc(" + X(sp.b) + " - " + X(sp.a) + ' - 2px))"></i>';
+      track += '<i class="tl-span' + (sp.open ? " open" : "") + (isLow(sp.s) ? " lo" : "") + '" style="left:calc(' + X(sp.a) + " + 1px);width:max(2px, calc(" + X(sp.b) + " - " + X(sp.a) + ' - 2px))"></i>';
     }
     // clusters: greedy from the left, each holds every marker within minGap of its first one
     const groups = [];
@@ -1694,7 +1721,7 @@ function timeline(kind) {
         const res = sell && isNum(t.realized_pnl) ? direction(t.realized_pnl, 2) : "flat";
         const label = (sell ? "Sold " : "Bought ") + coinName(sym) + ", " + fullTime(t.time) + (sell && isNum(t.realized_pnl) ? ", " + money(t.realized_pnl, { sign: true }) : "");
         const sz = sell && isNum(t.realized_pnl) ? ";--s:" + sellSize(t.realized_pnl) + "px" : "";
-        track += '<button type="button" class="tl-m ' + (sell ? "sell " + res : "buy") + (t.strategy === "meanrev" ? " lo" : "") + '" style="left:' + X(mid) + sz + '" data-i="' + i + '" aria-label="' + esc(label) + '">' +
+        track += '<button type="button" class="tl-m ' + (sell ? "sell " + res : "buy") + (isLow(t.strategy) ? " lo" : "") + '" style="left:' + X(mid) + sz + '" data-i="' + i + '" aria-label="' + esc(label) + '">' +
           (sell && res !== "flat" ? MARK_SVG[res] : "") + "</button>";
       } else {
         const sells = g.items.filter((t) => t.side === "sell" && isNum(t.realized_pnl));
@@ -1808,7 +1835,7 @@ const THEAD = '<li class="thead" aria-hidden="true"><span>Side</span><span>Asset
 function renderActivity() {
   const d = ui.data;
   const live = d.trades || [], rep = (d.backtest && d.backtest.trades) || [], ev = d.events || [];
-  // the timeline follows the verdict: replay trades until the live fund is a day old
+  // the timeline follows the verdict: replay trades until the live fund is old enough
   if (!ui.tabChosen) ui.tab = (liveIsMeaningful(d) || !rep.length) && live.length ? "trades" : rep.length ? "replay" : "trades";
   if (ui.tab !== "log") ui.logKind = ui.tab === "trades" ? "live" : "replay";
   if (!ui.logKind) ui.logKind = ui.tab === "trades" ? "live" : "replay";
