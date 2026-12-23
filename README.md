@@ -190,7 +190,8 @@ Buys when a market closes above its highest close of the last 55 days. Sells whe
 close of the last 20.
 
 **Both put in less money when prices swing hard.** A market that swings up to 40% a year gets its full share.
-One that swings 80% gets half, and the rest stays in cash. That is the main reason their falls are smaller.
+One that swings 80% gets half, and the rest stays in cash. On 2023-2026 prices the rules alone cut the worst
+fall from 70% to 40% (breakout) and 30% (trend), and this sizing cut it further, to 28% and 23%.
 
 **When a fund starts, or was off for days,** each rule goes straight to the position it would hold now. It
 joins a move that is already running, or sells if the move ended while the fund was off.
@@ -212,7 +213,7 @@ All feeds are public and need no key or account.
 | ETH/USD | Kraken | Coinbase | |
 | SOL/USD | Kraken | Coinbase | |
 | Gold (PAXG) | Kraken PAX Gold | none | Swissquote XAU/USD spot shown beside it as a reference only ("market closed" at weekends, "unavailable" if the feed fails) |
-| Gold (XAU/USD), optional | Twelve Data | none | Only if you set `TWELVE_DATA_API_KEY` (free key); replaces PAXG |
+| Gold (XAU/USD), optional | Twelve Data | none | Only if you set `TWELVE_DATA_API_KEY` (free key); replaces the PAXG price. The daily robots still decide on PAXG's daily candles |
 
 Each card on the dashboard shows which source is active. If a feed is down, the dashboard says so;
 prices are never invented. A price more than 30 minutes old (for example a cached Coinbase page)
@@ -240,7 +241,7 @@ is shown as stale and is never traded on.
 | `--version` | | Print the version and exit. |
 
 Environment variables do the same: `MHF_PORT`, `MHF_INTERVAL`, `MHF_SYMBOLS`, `MHF_DATA_DIR`, plus
-`TWELVE_DATA_API_KEY` for real XAU/USD gold candles and `MHF_TELEGRAM_TOKEN`, `MHF_TELEGRAM_CHAT_ID`
+`TWELVE_DATA_API_KEY` for real XAU/USD gold prices and `MHF_TELEGRAM_TOKEN`, `MHF_TELEGRAM_CHAT_ID`
 and `MHF_WEBHOOK_URL` for trade alerts.
 
 ## Restarts and resets
@@ -300,7 +301,9 @@ Free gold spot feeds have no history and stop at weekends. PAX Gold (PAXG) is a 
 troy ounce of gold, trades 24/7 on Kraken and has free candle history, so the strategies can use
 it exactly like the crypto markets. The dashboard shows the Swissquote XAU/USD spot price next to
 it with the difference (basis) so you can see how closely it tracks. Set `TWELVE_DATA_API_KEY` to
-trade real XAU/USD candles instead.
+trade at real XAU/USD prices instead. The daily robots still take their signals from PAXG's daily candles,
+because the free Twelve Data plan is too small for the daily history. The two prices usually differ by a
+fraction of a percent.
 
 **Why long-only?**
 To keep it simple and safe to reason about: the fund either owns a market or holds cash. No

@@ -1,6 +1,8 @@
 """The daily robots: sizing, joining a running move, catching up after a gap, late daily candles."""
 
+import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 
@@ -9,7 +11,7 @@ from support import FakeFeed, make_candles
 from hedgefund.backtest import catch_up, run_backtest, standing_position
 from hedgefund.config import Config
 from hedgefund.engine import SLOW_CANDLE_RETRY_SECONDS, Engine
-from hedgefund.market import DAY, TIMEFRAME, Candle, FeedError
+from hedgefund.market import DAY, TIMEFRAME, Candle, DemoFeed, FeedError
 from hedgefund.portfolio import Portfolio, Position
 from hedgefund.store import Store
 from hedgefund.strategies import CLASSIC, STRATEGIES, DailyBreakout, DailyTrend, TrendFollowing, volatility
@@ -112,6 +114,15 @@ class CatchUpTest(unittest.TestCase):
         self.assertIn("joined a move that started on", trades[0].reason)
         self.assertEqual(catch_up(portfolio, rule, "BTC", candles, 130.0, 6), [])  # already in line
 
+    def test_the_trailing_stop_remembers_the_high_reached_while_off(self):
+        """Regression: only the newest close was looked at, so the stop sat too low and sold days late."""
+        rule, before = DailyTrend(), self.RUN
+        portfolio = Portfolio(1_000, [rule.id], ["BTC"])
+        catch_up(portfolio, rule, "BTC", daily(before), before[-1], 5)
+        candles = daily(before + [150.0, 143.0, 142.0], MIDNIGHT + 3 * DAY)
+        self.assertEqual(catch_up(portfolio, rule, "BTC", candles, 142.0, 6), [])
+        self.assertEqual(portfolio.position(rule.id, "BTC").high_since_entry, 150.0)
+
     def test_leaves_a_move_that_ended(self):
         rule, candles = DailyBreakout(), daily(self.RUN + [90.0, 91.0, 92.0])
         portfolio = Portfolio(1_000, [rule.id], ["BTC"])
@@ -191,6 +202,46 @@ class DailyEngineTest(DailyEngineCase):
         resumed.reset()
         self.assertEqual([s.id for s in resumed.strategies], [s.id for s in STRATEGIES])
         self.assertNotIn("--reset", resumed.startup_message())
+
+    def test_reset_drops_the_old_robots_replay_at_once(self):
+        """Regression: for up to 15 minutes the old robots' result was shown as the new robots' own."""
+        feed = DailyFeed(self.RUN)
+        engine = self.engine(feed, CLASSIC)
+        engine.tick()
+        engine._new_fund_strategies = list(STRATEGIES)
+        engine.reset()
+        self.assertIsNone(engine.snapshot()["backtest"])
+        feed.clock += 30
+        replay = engine.tick()["backtest"]
+        self.assertEqual((replay["timeframe"], [s["id"] for s in replay["strategies"]]), ("1d", [s.id for s in STRATEGIES]))
+
+    def test_the_15_minute_row_catches_up_after_a_failed_download(self):
+        """Regression: it was only redone when a new daily candle arrived, so one bad poll lasted all day."""
+        feed = DailyFeed(self.RUN)
+        good, feed.candles_by_symbol["BTC"] = feed.candles_by_symbol["BTC"], []
+        engine = self.engine(feed)
+        engine.tick()
+        self.assertIsNone(engine._fast_replay)
+        feed.candles_by_symbol["BTC"] = good
+        feed.clock += 900
+        engine.tick()
+        self.assertIsNotNone(engine._fast_replay)
+
+    def test_demo_daily_prices_survive_two_threads(self):
+        """Regression: the fund and the long replays grow the same demo path, which could corrupt it."""
+        self.addCleanup(sys.setswitchinterval, sys.getswitchinterval())
+        sys.setswitchinterval(1e-6)
+        want = [c.c for c in DemoFeed(clock=lambda: MIDNIGHT).history("ETH", DAY)]
+        for _ in range(20):
+            feed, got = DemoFeed(clock=lambda: MIDNIGHT), []
+            start = threading.Barrier(4)
+            def read():
+                start.wait()
+                got.append([c.c for c in feed.history("ETH", DAY)])
+            threads = [threading.Thread(target=read) for _ in range(4)]
+            [t.start() for t in threads]
+            [t.join() for t in threads]
+            self.assertEqual(got, [want] * 4)
 
 
 class ReplayTest(unittest.TestCase):

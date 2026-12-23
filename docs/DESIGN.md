@@ -81,7 +81,7 @@ Terminal tick line (one per poll):
 | BTC  | BTC/USD    | Kraken `XBTUSD`                                | fallback Coinbase `BTC-USD` |
 | ETH  | ETH/USD    | Kraken `ETHUSD`                                | fallback Coinbase `ETH-USD` |
 | SOL  | SOL/USD    | Kraken `SOLUSD`                                | fallback Coinbase `SOL-USD` |
-| GOLD | Gold (PAXG)| Kraken `PAXGUSD` (PAX Gold, 1 token = 1 troy oz, trades 24/7, has history) | Swissquote XAU/USD spot shown as a reference price + basis; if `TWELVE_DATA_API_KEY` is set, XAU/USD candles from Twelve Data replace PAXG |
+| GOLD | Gold (PAXG)| Kraken `PAXGUSD` (PAX Gold, 1 token = 1 troy oz, trades 24/7, has history) | Swissquote XAU/USD spot shown as a reference price + basis; if `TWELVE_DATA_API_KEY` is set, XAU/USD prices and 15-minute candles from Twelve Data replace PAXG; daily candles stay PAXG |
 
 Endpoints (all keyless, verified live 2026-12-20):
 - Kraken OHLC: `https://api.kraken.com/0/public/OHLC?pair=XBTUSD&interval=15` -> `{"error":[],"result":{"<KEY>":[[time,open,high,low,close,vwap,volume,count],...],"last":N}}`.

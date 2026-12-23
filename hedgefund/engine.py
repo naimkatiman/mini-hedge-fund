@@ -104,6 +104,8 @@ class Engine:
         self._fast_replay: dict | None = None  # the same rules on 15-minute candles, for "Does it hold up?"
         self._backtest_key: tuple | None = None
         self._backtest_at = 0.0
+        self._fast_key: tuple | None = None
+        self._fast_at = 0.0
         self._long_rows: list[dict] = []  # 1h, 4h and 1d replays, from their own thread
         self._long_errors: dict[str, str] = {}
         self._long_at: float | None = None
@@ -205,6 +207,7 @@ class Engine:
         """Wipe the fund and start again in place (market data is kept)."""
         with self._lock:
             now = self._clock()
+            robots = {s.id for s in self.strategies}
             self.store.wipe_fund()
             self._events.clear()
             self._pending_events.clear()
@@ -223,6 +226,8 @@ class Engine:
                 self._series.append((now, self.portfolio.equity(), self.benchmark.value(self.portfolio.prices)))
             self._save(now, snapshot=self._series[-1] if self._series else None)
             self._long_rows, self._long_errors, self._long_at = [], {}, None  # strategies may have changed
+            if {s.id for s in self.strategies} != robots:  # that replay was about the old robots
+                self._backtest = self._backtest_key = self._fast_replay = self._fast_key = None
             self._state = self._build_state(now)
             state = self._state
         self._publish(state)
@@ -336,28 +341,43 @@ class Engine:
 
         It uses the candles the fund trades on: about 7 days of 15-minute candles, or every daily
         candle the feed offers (about 1.5 years) for the daily strategies."""
-        main = self._main_timeframe()
-        key = tuple((symbol, main, candles[-1].t) for symbol in self.symbols
-                    for candles in [self._candles_for(symbol, main)] if candles)
+        strategies, main = self.strategies, self._main_timeframe()
+        if main != TIMEFRAME:
+            self._maybe_fast_replay(strategies, now)
+        key = self._newest_candles(main)
         if not key or key == self._backtest_key:
             return
         if self._backtest is not None and now - self._backtest_at < TIMEFRAME:
             return
-        result = self._replay([s for s in self.strategies if s.timeframe == main], main)
-        for seconds in {s.timeframe for s in self.strategies} - {main}:  # a mixed fund: add the others' own results
-            other = self._replay([s for s in self.strategies if s.timeframe == seconds], seconds)
+        result = self._replay([s for s in strategies if s.timeframe == main], main)
+        for seconds in {s.timeframe for s in strategies} - {main}:  # a mixed fund: add the others' own results
+            other = self._replay([s for s in strategies if s.timeframe == seconds], seconds)
             if result and other:
                 result["strategies"] += other["strategies"]
-        fast = None if main == TIMEFRAME else self._replay(self.strategies, TIMEFRAME)
         self.store.prune_candles(now - CANDLE_RETENTION_SECONDS)
         with self._lock:
+            if self.strategies is not strategies:
+                return  # the fund was reset meanwhile: this result is about the old robots
             first = self._backtest is None
             self._backtest, self._backtest_key, self._backtest_at = result, key, now
-            self._fast_replay = fast
             if result and first:
                 span = span_words(result["bars"] * main)
                 self._log(now, "info", f"Replay of the last {span} finished: fund {result['account']['return_pct']:+.2f}% "
                                        f"vs buy-and-hold {result['benchmark_return_pct']:+.2f}%")
+
+    def _maybe_fast_replay(self, strategies: list[Strategy], now: float) -> None:
+        """The 15-minute row of "Does it hold up?" for a daily fund, on its own 15-minute clock."""
+        key = self._newest_candles(TIMEFRAME)
+        if not key or key == self._fast_key or (self._fast_replay is not None and now - self._fast_at < TIMEFRAME):
+            return
+        result = self._replay(strategies, TIMEFRAME)
+        with self._lock:
+            if self.strategies is strategies:
+                self._fast_replay, self._fast_key, self._fast_at = result, key, now
+
+    def _newest_candles(self, seconds: int) -> tuple:
+        return tuple((symbol, seconds, candles[-1].t) for symbol in self.symbols
+                     for candles in [self._candles_for(symbol, seconds)] if candles)
 
     def _main_timeframe(self) -> int:
         """The candle size most of the fund trades on (the slowest, on a tie)."""

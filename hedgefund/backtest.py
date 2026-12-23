@@ -66,7 +66,7 @@ def catch_up(portfolio: Portfolio, strategy: Strategy, symbol: str, candles: lis
     window, held = candles[-LOOKBACK:], portfolio.position(strategy.id, symbol)
     standing = standing_position(strategy, candles)
     if standing and held:
-        held.high_since_entry = max(held.high_since_entry, window[-1].c)
+        held.high_since_entry = standing.high_since_entry  # counts the days the fund was off
         return []
     if standing:
         since = iso(standing.opened_at)[:10]
