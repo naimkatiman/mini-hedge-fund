@@ -223,10 +223,11 @@ gave 5 survivors from 8 looks at the held-back prices, the best with a Sharpe of
 a real one, though only a clear one: the price of counting every try. The workflow runs this test
 before every real hunt.
 
-**The first real run** (24 December 2026, 2,000 ideas, prices from Binance's public data): 665
-were killed on the 2018 to 2022 prices and 1,335 on the held-back prices. Two reached a Sharpe
-above 1.5 there (1.60 and 1.52, both short breakouts), but after that many looks a rule with no
-edge would do as well about 99% of the time. 0 survived.
+**Real runs** (24 December 2026, 2,000 ideas each, prices from Binance's public data): 0 survived
+every time. On the first, 1,335 rules were judged on the held-back prices, mostly near-copies of
+20-to-30-day breakouts, and the best two (Sharpe 1.60 and 1.52) failed the luck test after that
+many looks. With one look per family, the third run judged 208 rules and the best scored a Sharpe
+of 1.47 after fees, under the bar. The workflow "Strategy hunt on real prices" repeats it.
 
 Be clear about what the bar means. The two robots this fund trades scored a Sharpe of 0.85 and
 0.78 on the 2023 to 2026 prices (see [docs/RESEARCH.md](docs/RESEARCH.md)), so neither would pass.
