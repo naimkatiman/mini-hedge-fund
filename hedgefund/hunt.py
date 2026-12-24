@@ -107,6 +107,17 @@ def fingerprint(spec: dict) -> str:
     return hashlib.sha256(json.dumps(spec, sort_keys=True, separators=(",", ":")).encode()).hexdigest()[:12]
 
 
+def family(spec: dict) -> str:
+    """Rules with the same entry signal and main settings within about half of each other are one
+    family. Only one rule per family gets a look at the held-back prices, so near-copies cannot use
+    them up, the way 1,400 looks at mostly 20-to-30-day breakouts did on the first real runs."""
+    parts = [spec["entry"]]
+    for name in ENTRIES[spec["entry"]]:
+        value = spec[name]
+        parts.append(f"{name}{round(math.log(value) / math.log(1.5)) if value > 0 else 'z'}")
+    return "-".join(parts)
+
+
 def describe(spec: dict) -> str:
     """The rule in plain words, as the dashboard and the log show it."""
     kind = spec["entry"]
@@ -551,7 +562,13 @@ class Hunt:
             spec, source = proposer.propose(scores, seen)
         entry = {"n": len(self.ideas) + 1, "id": fingerprint(spec), "spec": spec, "rule": describe(spec),
                  "source": source, "at": datetime.fromtimestamp(self.clock(), timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
-        entry["search"], reason = self.tester.test(spec)
+        entry["family"] = family(spec)
+        judged = {idea.get("family") or family(idea["spec"]): idea["n"] for idea in self.ideas if "held_back" in idea}
+        if champion is None and entry["family"] in judged:
+            entry["search"], reason = {}, (f"near-copy: #{judged[entry['family']]} of the same family already had "
+                                          "the one look at the held-back prices")
+        else:
+            entry["search"], reason = self.tester.test(spec)
         if reason is None:
             entry["skeptic"], reason = self.skeptic.attack(spec, entry["search"]["sharpe"])
         if reason is None:
@@ -640,7 +657,8 @@ class Hunt:
         reasons: dict[str, int] = {}
         for idea in killed:
             stage = idea["why"].split(":")[0]
-            key = "too few trades" if "too few" in idea["why"] else "weak on search prices" if stage == "search" \
+            key = "near-copy of a rule already judged" if stage == "near-copy" else \
+                "too few trades" if "too few" in idea["why"] else "weak on search prices" if stage == "search" \
                 else "broken by the skeptic" if stage == "skeptic" \
                 else "lost to the rule it challenged" if stage == "review" \
                 else "luck after many looks" if "looks" in idea["why"] else "under the bar on held-back prices"
