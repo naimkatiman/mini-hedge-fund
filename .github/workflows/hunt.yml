@@ -13,6 +13,7 @@ on:
   pull_request:
     paths:
       - "hedgefund/hunt.py"
+      - "scripts/hunt_selftest.py"
       - ".github/workflows/hunt.yml"
 
 permissions:
@@ -27,6 +28,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Test the hunter on made-up prices (random, then planted trends)
+        run: python scripts/hunt_selftest.py
       - name: Hunt
         run: python fund.py --hunt --budget "${BUDGET}" --data-dir ./hunt-run
         env:

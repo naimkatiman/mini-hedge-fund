@@ -189,6 +189,18 @@ Four roles are kept apart so that no part can approve its own idea:
 `python fund.py --approve ID` records that you approve a ready rule. That is all it does: Mini
 Hedge Fund has no connection to any broker or exchange and never places a real order.
 
+**Does the hunter work?** `python scripts/hunt_selftest.py` runs it on made-up prices where the
+answer is known. On random prices (no rule has an edge), 300 ideas gave 0 survivors. On prices
+with a planted trend (a hidden drift of 0.3% a day that flips about every 60 days), 300 ideas
+gave 1 survivor, a rule with a held-back Sharpe of 1.59. So it does not invent edges, and it finds
+a real one, though only a clear one: the price of counting every try. The workflow runs this test
+before every real hunt.
+
+**The first real run** (24 December 2026, 2,000 ideas, prices from Binance's public data): 665
+were killed on the 2018 to 2022 prices and 1,335 on the held-back prices. Two reached a Sharpe
+above 1.5 there (1.60 and 1.52, both short breakouts), but after that many looks a rule with no
+edge would do as well about 99% of the time. 0 survived.
+
 Be clear about what the bar means. The two robots this fund trades scored a Sharpe of 0.85 and
 0.78 on the 2023 to 2026 prices (see [docs/RESEARCH.md](docs/RESEARCH.md)), so neither would pass.
 Those years were also looked at once when the two robots were chosen, so they are not perfectly

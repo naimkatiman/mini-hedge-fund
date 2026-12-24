@@ -68,6 +68,14 @@ class HuntTest(unittest.TestCase):
         self.assertEqual((summary["tried"], summary["survived"]), (30, 0))
         self.assertEqual(sum(summary["kill_reasons"].values()), 30)
 
+    def test_a_planted_edge_is_found(self):
+        sys_path = str(Path(__file__).resolve().parents[1] / "scripts")
+        import sys
+        sys.path.insert(0, sys_path)
+        import hunt_selftest
+        summary = self.run_hunt(tempfile.mkdtemp(), hunt_selftest.prices(11, 0.004), 60, clock=hunt_selftest.NOW)
+        self.assertGreater(summary["survived"], 0)
+
     def test_the_proposer_never_sees_held_back_results(self):
         """Same search prices, different held-back prices: the same ideas, in the same order."""
         first, second = market(drift=0.002), market(drift=0.002)
