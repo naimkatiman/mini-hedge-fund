@@ -216,3 +216,55 @@ class CliTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RiskWallTest(unittest.TestCase):
+    class FakePortfolio:
+        def __init__(self, equity, slot):
+            self.e, self.slot = equity, slot
+
+        def equity(self, _):
+            return self.e
+
+        def slot_value(self, *_):
+            return self.slot
+
+    def window(self, gap_days=1, rng=2.0):
+        t0 = hunt.CUT
+        rows = [Candle(t0 + i * DAY, 100, 100 + rng / 2, 100 - rng / 2, 100, 1) for i in range(30)]
+        return rows[:-1] + [Candle(rows[-2].t + gap_days * DAY, 100, 100 + rng / 2, 100 - rng / 2, 100, 1)]
+
+    def rule(self, **extra):
+        return hunt.Rule(hunt.validate({"entry": "breakout", "days": 20, "exit_days": 10, **extra}))
+
+    def test_cap_on_one_trade(self):
+        rule = self.rule()
+        # a 3-range stop is 6% away; a full $2,500 slot would risk $150, 1.5% of $10,000: under the cap
+        self.assertAlmostEqual(rule.risk_limit(self.FakePortfolio(10_000, 2_500), "BTC", self.window(), 1.0), 1.0)
+        # wild market: ranges of 10, so the stop is 30% away; the cap allows 2% / 30% of the money
+        size = rule.risk_limit(self.FakePortfolio(10_000, 2_500), "BTC", self.window(rng=10.0), 1.0)
+        self.assertAlmostEqual(size * 2_500 * 0.30, 200, places=6)
+
+    def test_brake_after_a_fall(self):
+        rule, window = self.rule(), self.window()
+        rule.observe(self.FakePortfolio(10_000, 2_500))
+        self.assertAlmostEqual(rule.risk_limit(self.FakePortfolio(8_000, 2_000), "BTC", window, 1.0), 0.625)
+        self.assertAlmostEqual(rule.risk_limit(self.FakePortfolio(6_000, 1_500), "BTC", window, 1.0), 0.25)
+
+    def test_no_new_position_after_missing_prices(self):
+        self.assertEqual(self.rule().risk_limit(self.FakePortfolio(10_000, 2_500), "BTC", self.window(gap_days=4), 1.0), 0.0)
+
+
+class TooFastTest(unittest.TestCase):
+    def test_flag_withholds_ready(self):
+        folder = Path(tempfile.mkdtemp())
+        h = hunt.Hunt(folder, FEE, SLIP, prices=lambda: market(), clock=lambda: NOW)
+        h.ideas = [{"n": 7, "id": "abc123abc123", "verdict": "survived", "rule": "r", "spec": {"entry": "x"},
+                    "held_back": {"sharpe": 1.6, "looks": 3}, "paper_since": hunt.day_start(NOW)}]
+        h.candles = {"BTC": []}
+        fast = {"days": 120, "return_pct": 80.0, "sharpe": 4.2, "trades": 9}
+        with mock.patch.object(hunt, "paper", return_value=fast):
+            (row,) = h.survivors()
+        self.assertEqual(row["status"], "too fast")
+        with mock.patch.object(hunt, "paper", return_value=dict(fast, sharpe=2.0)):
+            self.assertEqual(h.survivors()[0]["status"], "ready")

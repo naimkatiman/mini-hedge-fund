@@ -780,7 +780,7 @@ function renderWatch() {
 }
 
 // ---------- the strategy hunter (python fund.py --hunt, its own process) ----------
-const HUNT_STATUS = { paper: "Paper trading", ready: "Ready for your approval", approved: "Approved by you (paper only)", dropped: "Dropped after paper trading" };
+const HUNT_STATUS = { paper: "Paper trading", ready: "Ready for your approval", approved: "Approved by you (paper only)", dropped: "Dropped after paper trading", "too fast": "Better than its tests: check for a price error" };
 function renderHunt() {
   const h = ui.data && ui.data.hunt;
   $("hunt").hidden = !h;
