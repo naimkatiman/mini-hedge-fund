@@ -780,13 +780,13 @@ function renderWatch() {
 }
 
 // ---------- the strategy hunter (python fund.py --hunt, its own process) ----------
-const HUNT_STATUS = { paper: "Paper trading", ready: "Ready for your approval", approved: "Approved by you (paper only)", dropped: "Dropped after paper trading", "too fast": "Better than its tests: check for a price error" };
+const HUNT_STATUS = { paper: "Paper trading", ready: "Ready for your approval", approved: "Approved by you (paper only)", dropped: "Dropped after paper trading", "too fast": "Better than its tests: check for a price error", replaced: "Replaced by a better version" };
 function renderHunt() {
   const h = ui.data && ui.data.hunt;
   $("hunt").hidden = !h;
   if (!h) return;
   const n = (v) => Number(v || 0).toLocaleString("en-US");
-  const living = (h.survivors || []).filter((s) => s.status !== "dropped");
+  const living = (h.survivors || []).filter((s) => s.status !== "dropped" && s.status !== "replaced");
   setText($("hunt-h"), living.length ? "Strategy hunter: " + n(living.length) + " of " + n(h.tried) + " ideas still standing"
     : "Strategy hunter: " + n(h.tried) + " ideas tried, none survived");
   setText($("hunt-lede"), "Each idea is replayed with fees on " + h.search_prices + ". The few that do well, and survive a skeptic's attempts to break them, get one look at prices the hunter never chose from (" + h.held_back_prices +
