@@ -268,3 +268,60 @@ class TooFastTest(unittest.TestCase):
         self.assertEqual(row["status"], "too fast")
         with mock.patch.object(hunt, "paper", return_value=dict(fast, sharpe=2.0)):
             self.assertEqual(h.survivors()[0]["status"], "ready")
+
+
+class WeeklyReviewTest(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.mkdtemp()
+        self.prices = market(drift=0.003, extra_days=30)
+        self.patches = [mock.patch.multiple(hunt, BAR=-99, SEARCH_BAR=-99, MIN_TRADES=0, LUCK_BAR=2),
+                        mock.patch.object(hunt.Skeptic, "attack", return_value=({}, None))]
+        for patch in self.patches:
+            patch.start()
+        hunt.run_hunt(self.folder, FEE, SLIP, budget=1, out=quiet, prices=lambda: self.prices, clock=lambda: NOW)
+
+    def tearDown(self):
+        for patch in self.patches:
+            patch.stop()
+
+    def later(self, days):
+        return hunt.Hunt(self.folder, FEE, SLIP, prices=lambda: self.prices, clock=lambda: NOW + days * DAY)
+
+    def test_not_due_in_the_first_week(self):
+        self.assertFalse(self.later(3).review_due())
+        self.assertTrue(self.later(8).review_due())
+
+    def test_a_challenger_changes_one_setting_and_counts_as_a_try(self):
+        h = self.later(8)
+        champion = h.ideas[0]
+        entry = h.review()
+        self.assertEqual(entry["n"], 2)
+        self.assertTrue(entry["source"].startswith("weekly review: " + champion["id"][:6]))
+        changed = [k for k in champion["spec"] if champion["spec"][k] != entry["spec"][k]]
+        self.assertEqual(len(changed), 1)
+        self.assertEqual(entry.get("held_back", {}).get("looks"), 2)
+        self.assertFalse(h.review_due())
+
+    def test_a_winner_replaces_the_champion_and_starts_paper_from_zero(self):
+        h = self.later(8)
+        h.refresh_prices()
+        better = lambda *_a, **_k: ({"sharpe": 9.0, "trades": 50}, None)  # noqa: E731
+        with mock.patch.object(h.tester, "test", side_effect=better), \
+                mock.patch.object(h.judge, "judge", side_effect=lambda spec, looks: (
+                    {"sharpe": 9.0, "luck_pct": 0.0, "luck_after_looks_pct": 0.0, "looks": looks}, None)):
+            entry = h.review()
+        self.assertEqual(entry["verdict"], "survived")
+        self.assertEqual(entry["replaces"], h.ideas[0]["id"])
+        self.assertEqual(entry["paper_since"], hunt.day_start(NOW + 8 * DAY))
+        statuses = {s["id"]: s["status"] for s in h.survivors()}
+        self.assertEqual(statuses[h.ideas[0]["id"]], "replaced")
+        self.assertEqual(statuses[entry["id"]], "paper")
+
+    def test_a_loser_is_killed(self):
+        h = self.later(8)
+        h.refresh_prices()
+        with mock.patch.object(h.tester, "test", return_value=({"sharpe": -5.0, "trades": 50}, None)):
+            entry = h.review()
+        self.assertEqual(entry["verdict"], "killed")
+        self.assertIn("did not beat", entry["why"])
+        self.assertEqual({s["status"] for s in h.survivors()}, {"paper"})

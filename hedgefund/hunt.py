@@ -54,6 +54,7 @@ NOTIONAL_STOP = 3.0  # rules without a trailing stop are charged as if they had 
 BRAKE_FROM, BRAKE_TO = 0.10, 0.30  # new positions shrink from full size 10% under the rule's high to a quarter at 30%
 STALE_GAP_DAYS = 3  # no new position right after a gap of this many days in the prices (missing or late data)
 TOO_FAST_SHARPE = 3.0  # a paper Sharpe above this, and above twice the held-back one, is flagged, not trusted
+REVIEW_DAYS = 7  # the weekly review: one changed setting, challenger against champion
 PAPER_DAYS = 90  # paper trading days before a survivor can be ready for you
 PAPER_GIVE_UP = 180  # a survivor still under the bar after this many paper days is dropped
 MAX_WINDOW = 250  # longest look-back of any rule, in days (the fund hands strategies 300)
@@ -234,6 +235,18 @@ def random_spec(rng: random.Random) -> dict:
     if spec["atr_stop"] and spec["atr_stop"] < 1:
         spec["atr_stop"] = 1.0
     return validate(spec)
+
+
+def mutate_one(spec: dict, name: str, rng: random.Random) -> dict | None:
+    """``spec`` with only ``name`` changed, by a sixth to a half either way, or None if that is not allowed."""
+    low, high = {**ENTRIES[spec["entry"]], **EXTRAS}[name]
+    new = dict(spec)
+    value = (spec[name] or (high / 4 if name in FLOATS else max(low, 5))) * rng.choice([rng.uniform(0.5, 0.85), rng.uniform(1.15, 1.5)])
+    new[name] = min(high, max(low, round(value, 1) if name in FLOATS else int(round(value))))
+    try:
+        return validate(new) if new != spec else None
+    except HuntError:
+        return None
 
 
 def mutate(spec: dict, rng: random.Random) -> dict:
@@ -525,13 +538,17 @@ class Hunt:
             self.skeptic = Skeptic(self.tester)
             self.judge = Judge(self.candles, self.state["held_back_end"], self.fee, self.slippage)
 
-    def one(self) -> dict:
-        """Propose, test, judge one idea and write it down. Returns its log line."""
+    def one(self, spec: dict | None = None, source: str | None = None, champion: dict | None = None) -> dict:
+        """Propose, test, judge one idea and write it down. Returns its log line.
+
+        With ``champion``, ``spec`` is a challenger from the weekly review: it must pass every gate
+        and also beat the champion on the search and held-back prices."""
         self.refresh_prices()
-        seen = {idea["id"] for idea in self.ideas}
-        scores = [(idea["search"].get("sharpe", 0.0), idea["spec"]) for idea in self.ideas if "search" in idea]
-        proposer = Proposer(seed=len(self.ideas) + 1, inbox=self.dir / INBOX_DIR)
-        spec, source = proposer.propose(scores, seen)
+        if spec is None:
+            seen = {idea["id"] for idea in self.ideas}
+            scores = [(idea["search"].get("sharpe", 0.0), idea["spec"]) for idea in self.ideas if "search" in idea]
+            proposer = Proposer(seed=len(self.ideas) + 1, inbox=self.dir / INBOX_DIR)
+            spec, source = proposer.propose(scores, seen)
         entry = {"n": len(self.ideas) + 1, "id": fingerprint(spec), "spec": spec, "rule": describe(spec),
                  "source": source, "at": datetime.fromtimestamp(self.clock(), timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
         entry["search"], reason = self.tester.test(spec)
@@ -540,6 +557,14 @@ class Hunt:
         if reason is None:
             looks = 1 + sum(1 for idea in self.ideas if "held_back" in idea)
             entry["held_back"], reason = self.judge.judge(spec, looks)
+        if reason is None and champion is not None:
+            mine, theirs = (entry["search"]["sharpe"], entry["held_back"]["sharpe"]), \
+                (champion["search"]["sharpe"], champion["held_back"]["sharpe"])
+            if mine[0] <= theirs[0] or mine[1] <= theirs[1]:
+                reason = (f"review: passed every gate but did not beat {champion['id'][:6]} on both "
+                          f"(search {mine[0]:.2f} against {theirs[0]:.2f}, held back {mine[1]:.2f} against {theirs[1]:.2f})")
+            else:
+                entry["replaces"] = champion["id"]
         entry["verdict"] = "killed" if reason else "survived"
         entry["why"] = reason or (f"Sharpe {entry['held_back']['sharpe']:.2f} on held-back prices after fees, "
                                   f"{entry['held_back']['luck_after_looks_pct']:.1f}% luck after "
@@ -550,12 +575,39 @@ class Hunt:
         self.ideas.append(entry)
         return entry
 
+    def review_due(self) -> bool:
+        return self.clock() - self.state.get("last_review", self.state["held_back_end"]) >= REVIEW_DAYS * DAY
+
+    def review(self) -> dict | None:
+        """The weekly review: change one setting of the best living survivor, and let the new version
+        fight it. The challenger counts as another try, and a winner starts its paper record from zero."""
+        self.refresh_prices()
+        self.state["last_review"] = self.clock()
+        self._write(self.dir / STATE_FILE, json.dumps(self.state, indent=2))
+        living = [s for s in self.survivors() if s["status"] in ("paper", "ready", "approved")]
+        if not living:
+            return None
+        best = max(living, key=lambda s: (s["paper"]["sharpe"] if s["paper"]["sharpe"] is not None else -99,
+                                          s["held_back_sharpe"]))
+        champion = next(idea for idea in self.ideas if idea["id"] == best["id"])
+        names = list({**ENTRIES[champion["spec"]["entry"]], **EXTRAS})
+        seen, reviews = {idea["id"] for idea in self.ideas}, sum(1 for i in self.ideas if i.get("replaces") or
+                                                                   str(i.get("source", "")).startswith("weekly review"))
+        rng = random.Random(len(self.ideas) + 7)
+        for attempt in range(len(names) * 4):
+            name = names[(reviews + attempt) % len(names)]  # one setting, a different one each week
+            spec = mutate_one(champion["spec"], name, rng)
+            if spec and fingerprint(spec) not in seen:
+                return self.one(spec, f"weekly review: {champion['id'][:6]} with {name} changed", champion)
+        return None
+
     def approvals(self) -> dict[str, dict]:
         return {a["id"]: a for a in (json.loads(line) for line in self._lines(APPROVALS_FILE))}
 
     def survivors(self) -> list[dict]:
         """Every survivor with its paper result and where it stands."""
         approved, out = self.approvals(), []
+        replaced = {idea["replaces"]: idea["id"] for idea in self.ideas if idea.get("replaces")}
         for idea in self.ideas:
             if idea["verdict"] != "survived":
                 continue
@@ -565,7 +617,9 @@ class Hunt:
             days, score = result["days"], result["sharpe"]
             too_fast = (days >= 20 and score is not None and score > TOO_FAST_SHARPE
                         and score > 2 * idea["held_back"]["sharpe"])
-            if idea["id"] in approved:
+            if idea["id"] in replaced:
+                status = "replaced"
+            elif idea["id"] in approved:
                 status = "approved"
             elif too_fast:
                 status = "too fast"
@@ -588,6 +642,7 @@ class Hunt:
             stage = idea["why"].split(":")[0]
             key = "too few trades" if "too few" in idea["why"] else "weak on search prices" if stage == "search" \
                 else "broken by the skeptic" if stage == "skeptic" \
+                else "lost to the rule it challenged" if stage == "review" \
                 else "luck after many looks" if "looks" in idea["why"] else "under the bar on held-back prices"
             reasons[key] = reasons.get(key, 0) + 1
         best = max((idea for idea in self.ideas if "held_back" in idea),
@@ -643,7 +698,7 @@ def run_hunt(data_dir: Path, fee: float, slippage: float, budget: int | None = N
         f"look. Log: {hunt.dir / IDEAS_FILE}")
     done, last_summary = 0, 0.0
     while (budget is None or done < budget) and not stop():
-        entry = hunt.one()
+        entry = (hunt.review() if hunt.review_due() else None) or hunt.one()
         done += 1
         mark = "SURVIVED" if entry["verdict"] == "survived" else "killed"
         out(f"  #{entry['n']:<5} {mark:8} {entry['why']}  |  {entry['rule']}")

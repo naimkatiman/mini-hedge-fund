@@ -190,6 +190,11 @@ Five roles are kept apart so that no part can approve its own idea:
    days with a Sharpe of 1.5 or more after fees, the dashboard marks it ready for you. After 180
    days under the bar, it is dropped.
 
+**The weekly review.** Once a week the hunter takes the best survivor still standing, changes one
+setting (a different one each week) and lets the new version fight it. The challenger counts as
+another try, must pass every gate and beat the old version on both the search and the held-back
+prices. A winner replaces the old version and starts its paper record from zero.
+
 Every hunted rule trades behind the same **risk wall** in every test and on paper, so what
 passed is what paper trades:
 
