@@ -41,6 +41,9 @@ class Config:
     doctor: bool = False
     card_path: Path | None = None
     export_dir: Path | None = None
+    hunt: bool = False  # --hunt: look for new rules, around the clock or --budget of them
+    budget: int | None = None
+    approve: str | None = None  # --approve ID: record your approval of a ready survivor
     verify: Path | None = None  # --verify: check the day-by-day record (this file, or the fund's own)
     verify_fund: bool = False  # --verify with no file: also compare it with the fund's trades
     twelve_data_key: str | None = None
@@ -93,6 +96,13 @@ def build_parser(prog: str | None = None) -> argparse.ArgumentParser:
                         help="with --long-replay: also save the result as a 1200x630 picture (SVG) to FILE")
     parser.add_argument("--doctor", action="store_true",
                         help="check Python, the data folder, the port, the clock and every price source, then exit")
+    parser.add_argument("--hunt", action="store_true",
+                        help="hunt for new daily rules: propose, test with fees, kill what fails on held-back prices, "
+                             "paper trade the survivors. Runs until stopped (Ctrl+C), or --budget ideas")
+    parser.add_argument("--budget", type=int, default=None, metavar="N", help="with --hunt: stop after N ideas")
+    parser.add_argument("--approve", default=None, metavar="ID",
+                        help="record your approval of a hunted rule that is ready after paper trading, then exit. "
+                             "Nothing is traded: Mini Hedge Fund never places a real order")
     parser.add_argument("--verify", nargs="?", const="", default=None, metavar="FILE",
                         help="check that the day-by-day record (ledger.jsonl) was not changed after it was written, "
                              "then exit; with no FILE, the one in the data folder, checked against the fund too")
@@ -132,6 +142,10 @@ def parse_args(argv: list[str] | None = None, env: dict[str, str] | None = None,
         parser.error(f"port must be between 0 and 65535, got {port}")
     if interval < MIN_INTERVAL:
         parser.error(f"interval must be at least {MIN_INTERVAL} seconds, got {interval}")
+    if args.budget is not None and not args.hunt:
+        parser.error("--budget only works with --hunt")
+    if args.budget is not None and args.budget < 1:
+        parser.error("--budget must be at least 1")
     if args.card and not args.long_replay:
         parser.error("--card only works with --long-replay")
     capital = DEFAULT_CAPITAL if args.capital is None else args.capital
@@ -155,6 +169,9 @@ def parse_args(argv: list[str] | None = None, env: dict[str, str] | None = None,
         doctor=args.doctor,
         card_path=Path(args.card).expanduser() if args.card else None,
         export_dir=Path(args.export).expanduser() if args.export else None,
+        hunt=args.hunt,
+        budget=args.budget,
+        approve=args.approve,
         verify=(Path(args.verify).expanduser() if args.verify else Path(data_dir).expanduser() / "ledger.jsonl")
         if args.verify is not None else None,
         verify_fund=args.verify == "",

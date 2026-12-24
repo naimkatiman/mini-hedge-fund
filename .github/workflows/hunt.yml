@@ -1,0 +1,58 @@
+name: Strategy hunt on real prices
+
+# Runs the strategy hunter on Binance's public daily prices since 2018 and prints the honest count:
+# ideas tried, killed and survived. Paper money only; nothing here can trade. Run it from the
+# Actions tab, and it also runs when the hunter's code changes.
+
+on:
+  workflow_dispatch:
+    inputs:
+      budget:
+        description: "Ideas to try"
+        default: "2000"
+  pull_request:
+    paths:
+      - "hedgefund/hunt.py"
+      - ".github/workflows/hunt.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  hunt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Hunt
+        run: python fund.py --hunt --budget "${BUDGET}" --data-dir ./hunt-run
+        env:
+          BUDGET: ${{ github.event.inputs.budget || '2000' }}
+      - name: The count
+        run: |
+          python - <<'PY'
+          import json
+          s = json.load(open("hunt-run/hunt/summary.json"))
+          print(f"Search prices {s['search_prices']}, held-back prices {s['held_back_prices']}")
+          print(f"Tried {s['tried']}, killed {s['killed']}, survived {s['survived']}, judged on held-back prices {s['looks']}")
+          for reason, count in s["kill_reasons"].items():
+              print(f"  killed, {reason}: {count}")
+          print("Best on held-back prices:", s["best_held_back"])
+          ideas = [json.loads(line) for line in open("hunt-run/hunt/ideas.jsonl")]
+          judged = sorted((i for i in ideas if "held_back" in i), key=lambda i: -i["held_back"].get("sharpe", 0))[:10]
+          for i in judged:
+              h, q = i["held_back"], i["search"]
+              print(f"  #{i['n']} search Sharpe {q['sharpe']} -> held back Sharpe {h.get('sharpe')} "
+                    f"({h.get('return_pct')}%, luck after {h.get('looks')} looks {h.get('luck_after_looks_pct')}%) {i['rule']}")
+          searched = sorted(ideas, key=lambda i: -i["search"].get("sharpe", 0))[:5]
+          for i in searched:
+              print(f"  best on search prices: #{i['n']} Sharpe {i['search']['sharpe']} {i['rule']}")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hunt-log
+          path: hunt-run/hunt/*.json*

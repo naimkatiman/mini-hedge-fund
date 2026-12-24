@@ -25,7 +25,7 @@ PAGE_FILES = ("index.html", "app.js", "chart.js", "surface.js", "app.css")
 
 STATE_KEYS = {
     "version", "mode", "status", "account", "strategies", "markets", "positions",
-    "trades", "equity_curve", "backtest", "robustness", "watch", "events",
+    "trades", "equity_curve", "backtest", "robustness", "watch", "hunt", "events",
 }
 
 
@@ -168,6 +168,7 @@ def make_state(now=None, live_points=240, with_trades=True, mode="live", status=
                          ret(fund_replay[-1]), ret(bench_replay[-1]))},
         "robustness": fake_robustness(),
         "watch": [],
+        "hunt": None,
         "events": events,
     }
 

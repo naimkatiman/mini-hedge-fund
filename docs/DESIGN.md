@@ -41,6 +41,8 @@ hedgefund/sharecard.py       # the long replays as a 1200x630 SVG (dashboard dow
 hedgefund/lab.py             # the strategy lab: a daily robot with other settings beside its usual ones (/api/lab)
 hedgefund/doctor.py          # --doctor: plain-words check-up of Python, folder, port, clock and price sources
 hedgefund/ledger.py          # ledger.jsonl: one fingerprinted line per day; --verify names the first changed day
+hedgefund/hunt.py            # --hunt: proposer, tester, judge and paper trading for new rules; --approve
+hedgefund/luck.py            # the luck figure (block bootstrap) and best_of for many tries
 hedgefund/notify.py          # optional trade alerts: Telegram bot or chat webhook, off the poll thread
 hedgefund/store.py           # SQLite persistence
 hedgefund/engine.py          # Engine: loop thread, snapshot, pub/sub, reset

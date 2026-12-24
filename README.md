@@ -156,6 +156,45 @@ Nothing you try touches the paper fund.
 The same replay is at `http://127.0.0.1:8765/api/lab?robot=trend1d&fast=10&slow=30` while the
 fund is running; `/api/lab` on its own lists every setting and its limits.
 
+## Hunt for new rules (optional)
+
+```
+python fund.py --hunt
+```
+
+The hunter writes new daily rules, tests each one with fees and slippage, and throws away what
+fails. It runs until you stop it (Ctrl+C), carries on where it was when you start it again, and
+keeps every idea in `data/hunt/ideas.jsonl`, the killed ones too, with the reason. `--budget 500`
+stops after 500 ideas.
+
+Four roles are kept apart so that no part can approve its own idea:
+
+1. **The proposer** writes a rule: a trend, breakout, momentum or dip rule, with or without a trend
+   filter, a trailing stop, a time limit and smaller positions in wild markets. It only sees how
+   earlier ideas did on the search prices, never on the held-back ones. You can hand it ideas too:
+   drop a JSON file such as `{"entry": "breakout", "days": 30, "exit_days": 10}` into
+   `data/hunt/inbox/`, written by you or by any AI you like.
+2. **The tester** replays the rule on 1 October 2018 to 31 December 2022 (BTC, ETH, SOL and gold
+   in equal parts). It needs a Sharpe ratio of 1.0 after fees, at least 10 trades and a gain in
+   both halves.
+3. **The judge** gives the rule one look at the held-back prices, from 1 January 2023 to the day
+   the hunter first ran. It needs a **Sharpe ratio of 1.5 after fees**, and the chance that a rule
+   with no edge does this well, adjusted for every rule it has ever judged, must stay under 5%.
+   The more ideas you try, the harder this gets, and that is the point.
+4. **Paper trading.** A survivor gets its own $10,000 of paper money from the day it passes. Those
+   prices did not exist when it was chosen, so this is the only truly unseen test. After 90 paper
+   days with a Sharpe of 1.5 or more after fees, the dashboard marks it ready for you. After 180
+   days under the bar, it is dropped.
+
+`python fund.py --approve ID` records that you approve a ready rule. That is all it does: Mini
+Hedge Fund has no connection to any broker or exchange and never places a real order.
+
+Be clear about what the bar means. The two robots this fund trades scored a Sharpe of 0.85 and
+0.78 on the 2023 to 2026 prices (see [docs/RESEARCH.md](docs/RESEARCH.md)), so neither would pass.
+Those years were also looked at once when the two robots were chosen, so they are not perfectly
+fresh, which is one more reason the paper period decides. A hunt that ends with no survivors is a
+real result, not a bug. The workflow "Strategy hunt on real prices" runs it on GitHub for you.
+
 ## Trade alerts on your phone (optional)
 
 Get a message every time the paper fund trades, with the reason and where the fund stands

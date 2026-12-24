@@ -631,6 +631,7 @@ class Engine:
             },
             "strategies": [self._strategy_state(strategy) for strategy in self.strategies],
             "watch": self._watch_state(),
+            "hunt": self._hunt_state(),
             "markets": [self._market_state(symbol, now) for symbol in self.symbols],
             "positions": [self._position_state(position) for position in portfolio.positions.values()],
             "trades": [trade.to_dict() for trade in reversed(portfolio.trades[-STATE_TRADES:])],
@@ -800,6 +801,12 @@ class Engine:
         }
 
     # ----- threading and pub/sub -----
+
+    def _hunt_state(self) -> dict | None:
+        """What the strategy hunter (``--hunt``, its own process) last wrote, or None if it never ran here."""
+        from .hunt import read_summary
+
+        return read_summary(self.config.data_dir)
 
     def snapshot(self) -> dict:
         """A deep copy of the current state (safe to serialize or modify)."""
