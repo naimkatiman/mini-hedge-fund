@@ -190,6 +190,21 @@ Five roles are kept apart so that no part can approve its own idea:
    days with a Sharpe of 1.5 or more after fees, the dashboard marks it ready for you. After 180
    days under the bar, it is dropped.
 
+Every hunted rule trades behind the same **risk wall** in every test and on paper, so what
+passed is what paper trades:
+
+- **One trade can lose at most 2% of the rule's money** before its stop. A rule without a trailing
+  stop is charged as if it had one 3 average daily ranges away, so wild markets get smaller positions.
+- **Smaller positions after a fall:** full size until the rule is 10% under its high, shrinking to a
+  quarter at 30% under.
+- **No new position right after missing prices** (a gap of 3 days or more).
+- **Too good is flagged:** a survivor whose paper Sharpe is above 3, and more than twice what it
+  scored on the held-back prices, is marked "better than its tests" and cannot be approved until
+  that passes. The usual cause is a price error, not genius.
+
+The fund's own two robots keep their documented sizing, so their record and docs/RESEARCH.md stay
+comparable.
+
 `python fund.py --approve ID` records that you approve a ready rule. That is all it does: Mini
 Hedge Fund has no connection to any broker or exchange and never places a real order.
 
@@ -197,7 +212,7 @@ Hedge Fund has no connection to any broker or exchange and never places a real o
 answer is known. On random prices (no rule has an edge), 300 ideas gave 0 survivors, and the
 skeptic stopped every one before it reached the held-back prices (11 would have without it). On prices
 with a planted trend (a hidden drift of 0.3% a day that flips about every 60 days), 300 ideas
-gave 1 survivor, a rule with a held-back Sharpe of 1.59. So it does not invent edges, and it finds
+gave 6 survivors, the best with a held-back Sharpe of 1.74. So it does not invent edges, and it finds
 a real one, though only a clear one: the price of counting every try. The workflow runs this test
 before every real hunt.
 

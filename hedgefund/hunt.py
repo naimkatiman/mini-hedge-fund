@@ -49,6 +49,11 @@ BAR = 1.5  # Sharpe after fees, on held-back prices and on paper
 SEARCH_BAR = 1.0  # Sharpe after fees on the search prices, before a rule earns a held-back look
 MIN_TRADES = 10  # fewer trades than this over the search prices is too few to judge
 LUCK_BAR = 0.05  # the chance a rule with no edge does this well, adjusted for every look, must be under this
+RISK_PER_TRADE = 0.02  # most of a rule's own money one trade may lose before its stop: 2%
+NOTIONAL_STOP = 3.0  # rules without a trailing stop are charged as if they had one 3 daily ranges away
+BRAKE_FROM, BRAKE_TO = 0.10, 0.30  # new positions shrink from full size 10% under the rule's high to a quarter at 30%
+STALE_GAP_DAYS = 3  # no new position right after a gap of this many days in the prices (missing or late data)
+TOO_FAST_SHARPE = 3.0  # a paper Sharpe above this, and above twice the held-back one, is flagged, not trusted
 PAPER_DAYS = 90  # paper trading days before a survivor can be ready for you
 PAPER_GIVE_UP = 180  # a survivor still under the bar after this many paper days is dropped
 MAX_WINDOW = 250  # longest look-back of any rule, in days (the fund hands strategies 300)
@@ -144,6 +149,27 @@ class Rule(VolatilitySized):
         lengths = {"trend": [s.get("slow", 0)], "breakout": [s.get("days", 0), s.get("exit_days", 0)],
                    "momentum": [s.get("days", 0)], "dip": [s.get("window", 0)]}[s["entry"]]
         return max(*lengths, s["trend_sma"], 31, 21 if s["atr_stop"] else 0) + 1
+
+    def observe(self, portfolio) -> None:
+        equity = portfolio.equity(self.id)
+        self._peak = max(getattr(self, "_peak", equity), equity)
+
+    def risk_limit(self, portfolio, symbol, window, size: float) -> float:
+        """The same risk wall in every test and on paper: a cap on what one trade can lose, smaller
+        positions while the rule is well under its high, and none right after missing prices."""
+        if len(window) >= 2 and window[-1].t - window[-2].t >= STALE_GAP_DAYS * DAY:
+            return 0.0
+        equity = portfolio.equity(self.id)
+        self.observe(portfolio)
+        fall = 1 - equity / self._peak if self._peak > 0 else 0.0
+        if fall > BRAKE_FROM:
+            size *= max(0.25, 1 - 0.75 * (fall - BRAKE_FROM) / (BRAKE_TO - BRAKE_FROM))
+        rng, close = atr(window, 20), window[-1].c
+        slot = portfolio.slot_value(self.id, symbol)
+        if rng and close > 0 and slot > 0:
+            stop = (self.spec["atr_stop"] or NOTIONAL_STOP) * rng / close
+            size = min(size, RISK_PER_TRADE * equity / (stop * slot))
+        return max(0.0, size)
 
     def _state(self, candles):
         """(enter now?, leave now?) by the rule's own entry signal."""
@@ -537,8 +563,12 @@ class Hunt:
             result = paper(idea["spec"], closed, idea["paper_since"], self.fee, self.slippage) if self.candles \
                 else {"days": 0, "return_pct": 0.0, "sharpe": None, "trades": 0}
             days, score = result["days"], result["sharpe"]
+            too_fast = (days >= 20 and score is not None and score > TOO_FAST_SHARPE
+                        and score > 2 * idea["held_back"]["sharpe"])
             if idea["id"] in approved:
                 status = "approved"
+            elif too_fast:
+                status = "too fast"
             elif days >= PAPER_DAYS and score is not None and score >= BAR and result["return_pct"] > 0:
                 status = "ready"
             elif days >= PAPER_GIVE_UP:
@@ -548,7 +578,7 @@ class Hunt:
             out.append({"id": idea["id"], "n": idea["n"], "rule": idea["rule"], "spec": idea["spec"],
                         "held_back_sharpe": idea["held_back"]["sharpe"], "looks": idea["held_back"]["looks"],
                         "tries": idea["n"], "paper_since": iso_day(idea["paper_since"]), "paper": result,
-                        "status": status, "approved_at": approved.get(idea["id"], {}).get("at")})
+                        "status": status, "too_fast": too_fast, "approved_at": approved.get(idea["id"], {}).get("at")})
         return out
 
     def summary(self) -> dict:

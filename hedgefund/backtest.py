@@ -19,6 +19,13 @@ MAX_CURVE_POINTS = 500
 MAX_TRADES = 100
 
 
+def position_size(strategy: Strategy, portfolio: Portfolio, symbol: str, window: list[Candle]) -> float:
+    """The strategy's own size, then its risk limits if it has any (the hunted rules do)."""
+    size = strategy.size(window)
+    limit = getattr(strategy, "risk_limit", None)
+    return limit(portfolio, symbol, window, size) if limit else size
+
+
 def trade_closed_candle(portfolio: Portfolio, strategies: list[Strategy], symbol: str,
                         candles: list[Candle], price: float, t: float) -> list[Trade]:
     """Ask each strategy about the newest closed candle and fill its signal at ``price``."""
@@ -26,13 +33,16 @@ def trade_closed_candle(portfolio: Portfolio, strategies: list[Strategy], symbol
     close = window[-1].c
     trades = []
     for strategy in strategies:
+        if hasattr(strategy, "observe"):
+            strategy.observe(portfolio)  # rules with a risk wall follow their own high
         position = portfolio.position(strategy.id, symbol)
         if position:
             position.high_since_entry = max(position.high_since_entry, close)
         signal = strategy.signal(window, position or False)
         trade = None
         if signal and signal.action == "buy" and not position:
-            trade = portfolio.buy(strategy.id, symbol, price, t, signal.reason, strategy.size(window))
+            trade = portfolio.buy(strategy.id, symbol, price, t, signal.reason,
+                                  position_size(strategy, portfolio, symbol, window))
         elif signal and signal.action == "sell" and position:
             trade = portfolio.sell(strategy.id, symbol, price, t, signal.reason)
         if trade:
@@ -71,7 +81,7 @@ def catch_up(portfolio: Portfolio, strategy: Strategy, symbol: str, candles: lis
     if standing:
         since = iso(standing.opened_at)[:10]
         trade = portfolio.buy(strategy.id, symbol, price, t, f"joined a move that started on {since}",
-                              strategy.size(window))
+                              position_size(strategy, portfolio, symbol, window))
         if trade:
             portfolio.position(strategy.id, symbol).high_since_entry = max(standing.high_since_entry, price)
     elif held:
