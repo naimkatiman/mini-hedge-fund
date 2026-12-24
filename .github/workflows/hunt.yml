@@ -22,7 +22,7 @@ permissions:
 jobs:
   hunt:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90  # 2,000 ideas take 35 to 45 minutes now that the skeptic attacks each passing rule
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
