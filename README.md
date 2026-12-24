@@ -212,8 +212,11 @@ passed is what paper trades:
 The fund's own two robots keep their documented sizing, so their record and docs/RESEARCH.md stay
 comparable.
 
-`python fund.py --approve ID` records that you approve a ready rule. That is all it does: Mini
-Hedge Fund has no connection to any broker or exchange and never places a real order.
+`python fund.py --approve ID` records that you approve a ready rule, with its exact settings and
+paper numbers, in `data/hunt/approvals.jsonl`. That is all it does. Mini Hedge Fund is paper-only
+by design and will stay that way: it has no connection to any broker or exchange, takes no API
+keys and never places a real order. If you ever trade a rule for real, that happens somewhere
+else, under your own control.
 
 **Does the hunter work?** `python scripts/hunt_selftest.py` runs it on made-up prices where the
 answer is known. On random prices (no rule has an edge), 300 ideas gave 0 survivors, and the
@@ -483,6 +486,8 @@ internet needed).
 - **PAXG is not spot gold.** It usually tracks within a fraction of a percent, but not always.
 - **Free public feeds** can be slow, rate-limited or down. Outages are shown, never hidden.
 - **Two simple strategies.** They are teaching examples, not a recommendation.
+- **Paper only, on purpose.** There is no real-order code and none is planned. An approved rule is
+  a record of your decision, not an order.
 
 ## Disclaimer
 
