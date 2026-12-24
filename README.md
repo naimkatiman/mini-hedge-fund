@@ -184,7 +184,9 @@ Five roles are kept apart so that no part can approve its own idea:
 4. **The judge** gives the rule one look at the held-back prices, from 1 January 2023 to the day
    the hunter first ran. It needs a **Sharpe ratio of 1.5 after fees**, and the chance that a rule
    with no edge does this well, adjusted for every rule it has ever judged, must stay under 5%.
-   The more ideas you try, the harder this gets, and that is the point.
+   The more ideas you try, the harder this gets, and that is the point. Only one rule per
+   family (the same entry signal with main settings within about half of each other) gets this
+   look, so a crowd of near-copies cannot use up the held-back prices.
 5. **Paper trading.** A survivor gets its own $10,000 of paper money from the day it passes. Those
    prices did not exist when it was chosen, so this is the only truly unseen test. After 90 paper
    days with a Sharpe of 1.5 or more after fees, the dashboard marks it ready for you. After 180
@@ -217,7 +219,7 @@ Hedge Fund has no connection to any broker or exchange and never places a real o
 answer is known. On random prices (no rule has an edge), 300 ideas gave 0 survivors, and the
 skeptic stopped every one before it reached the held-back prices (11 would have without it). On prices
 with a planted trend (a hidden drift of 0.3% a day that flips about every 60 days), 300 ideas
-gave 6 survivors, the best with a held-back Sharpe of 1.74. So it does not invent edges, and it finds
+gave 5 survivors from 8 looks at the held-back prices, the best with a Sharpe of 1.74. So it does not invent edges, and it finds
 a real one, though only a clear one: the price of counting every try. The workflow runs this test
 before every real hunt.
 

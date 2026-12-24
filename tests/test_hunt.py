@@ -157,6 +157,28 @@ class HuntTest(unittest.TestCase):
         self.assertGreater(hunt.sharpe([100 * 1.001 ** i * (1 + 0.01 * (-1) ** i) for i in range(400)]), 1)
 
 
+class FamilyTest(unittest.TestCase):
+    def test_families(self):
+        a = hunt.validate({"entry": "breakout", "days": 22, "exit_days": 6})
+        self.assertEqual(hunt.family(a), hunt.family(dict(a, days=24, atr_stop=6.3)))
+        self.assertNotEqual(hunt.family(a), hunt.family(dict(a, days=60)))
+        self.assertNotEqual(hunt.family(a), hunt.family(hunt.validate({"entry": "trend", "fast": 22, "slow": 60})))
+
+    def test_one_look_per_family(self):
+        folder = Path(tempfile.mkdtemp())
+        inbox = folder / "hunt" / "inbox"
+        inbox.mkdir(parents=True)
+        (inbox / "a.json").write_text('{"entry": "breakout", "days": 22, "exit_days": 6}')
+        (inbox / "b.json").write_text('{"entry": "breakout", "days": 24, "exit_days": 6, "atr_stop": 5}')
+        with mock.patch.multiple(hunt, SEARCH_BAR=-99, MIN_TRADES=0), mock.patch.object(hunt.Tester, "test", return_value=({"sharpe": 1.2}, None)), \
+                mock.patch.object(hunt.Skeptic, "attack", return_value=({}, None)):
+            hunt.run_hunt(folder, FEE, SLIP, budget=2, out=quiet, prices=lambda: market(drift=0.003), clock=lambda: NOW)
+        first, second = [json.loads(line) for line in (folder / "hunt" / "ideas.jsonl").read_text().splitlines()]
+        self.assertIn("held_back", first)
+        self.assertNotIn("held_back", second)
+        self.assertTrue(second["why"].startswith("near-copy: #1"))
+
+
 class SkepticTest(unittest.TestCase):
     def setUp(self):
         self.skeptic = hunt.Skeptic(hunt.Tester(market(), FEE, SLIP))
