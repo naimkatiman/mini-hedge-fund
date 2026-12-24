@@ -789,7 +789,7 @@ function renderHunt() {
   const living = (h.survivors || []).filter((s) => s.status !== "dropped");
   setText($("hunt-h"), living.length ? "Strategy hunter: " + n(living.length) + " of " + n(h.tried) + " ideas still standing"
     : "Strategy hunter: " + n(h.tried) + " ideas tried, none survived");
-  setText($("hunt-lede"), "Each idea is replayed with fees on " + h.search_prices + ". The few that do well get one look at prices it never saw (" + h.held_back_prices +
+  setText($("hunt-lede"), "Each idea is replayed with fees on " + h.search_prices + ". The few that do well, and survive a skeptic's attempts to break them, get one look at prices the hunter never chose from (" + h.held_back_prices +
     ") and must reach a Sharpe ratio of " + h.bar + " there, with the chance of luck adjusted for every look. Survivors then paper trade with their own $10,000 for " + h.paper_days + " days before you can approve them.");
   const reasons = Object.entries(h.kill_reasons || {}).map(([k, v]) => n(v) + " " + k).join(", ");
   setHtml($("hunt-facts"), [["Tried", n(h.tried)], ["Killed", n(h.killed)], ["Survived", n(h.survived)], ["Judged on unseen prices", n(h.looks)]]

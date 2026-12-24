@@ -118,7 +118,8 @@ class HuntTest(unittest.TestCase):
         self.assertIn("fast must be shorter", (inbox / "done" / "a-bad.why.txt").read_text())
 
     def test_bar_and_luck_are_charged_for_every_look(self):
-        with mock.patch.multiple(hunt, SEARCH_BAR=-99, MIN_TRADES=0):
+        with mock.patch.multiple(hunt, SEARCH_BAR=-99, MIN_TRADES=0), \
+                mock.patch.object(hunt.Skeptic, "attack", return_value=({}, None)):
             folder = tempfile.mkdtemp()
             self.run_hunt(folder, market(), 6)
             log = [json.loads(line) for line in (Path(folder) / "hunt" / "ideas.jsonl").read_text().splitlines()]
@@ -133,7 +134,7 @@ class HuntTest(unittest.TestCase):
         relaxed = mock.patch.multiple(hunt, BAR=-99, SEARCH_BAR=-99, MIN_TRADES=0, LUCK_BAR=2)
         prices = market(drift=0.003, extra_days=120)
         folder = tempfile.mkdtemp()
-        with relaxed:
+        with relaxed, mock.patch.object(hunt.Skeptic, "attack", return_value=({}, None)):
             summary = self.run_hunt(folder, prices, 1)
             (survivor,) = summary["survivors"]
             self.assertEqual(survivor["status"], "paper")
@@ -154,6 +155,32 @@ class HuntTest(unittest.TestCase):
     def test_sharpe(self):
         self.assertEqual(hunt.sharpe([100, 100, 100]), 0.0)
         self.assertGreater(hunt.sharpe([100 * 1.001 ** i * (1 + 0.01 * (-1) ** i) for i in range(400)]), 1)
+
+
+class SkepticTest(unittest.TestCase):
+    def setUp(self):
+        self.skeptic = hunt.Skeptic(hunt.Tester(market(), FEE, SLIP))
+        self.spec = hunt.validate({"entry": "breakout", "days": 30, "exit_days": 10})
+
+    def test_neighbours(self):
+        near = self.skeptic.neighbours(self.spec)
+        self.assertEqual(sorted((n["days"], n["exit_days"]) for n in near), [(24, 10), (30, 8), (30, 12), (36, 10)])
+
+    def attack(self, scores):
+        def score(spec, candles=None, fee=None, slippage=None):
+            if fee:
+                return scores["double"]
+            if candles is not None:
+                return scores["drop"].get(next(s for s in hunt.PAIRS if s not in candles), 1.5)
+            return scores["near"].get((spec["days"], spec["exit_days"]), 1.5)
+        with mock.patch.object(self.skeptic, "score", side_effect=score):
+            return self.skeptic.attack(self.spec, 1.6)[1]
+
+    def test_each_attack(self):
+        self.assertIsNone(self.attack({"double": 1.2, "drop": {}, "near": {}}))
+        self.assertIn("double", self.attack({"double": 0.3, "drop": {}, "near": {}}))
+        self.assertIn("without SOL", self.attack({"double": 1.2, "drop": {"SOL": -0.1}, "near": {}}))
+        self.assertIn("fitted", self.attack({"double": 1.2, "drop": {}, "near": {(24, 10): 0.2, (36, 10): -0.5}}))
 
 
 class CliTest(unittest.TestCase):
