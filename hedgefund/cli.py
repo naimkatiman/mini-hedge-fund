@@ -317,6 +317,49 @@ def run_export(config: Config, engine: Engine) -> int:
     return status
 
 
+def run_hunter(config: Config) -> int:
+    """``--hunt``: the strategy hunter, one idea after another until Ctrl+C or ``--budget``."""
+    from .hunt import HUNT_DIR, run_hunt
+
+    lock = FundLock(config.data_dir / HUNT_DIR)
+    try:
+        lock.acquire()  # two hunters on one log would count their tries twice
+    except (FundLockedError, OSError):
+        print(f"A strategy hunter is already running on {config.data_dir}. Stop it first.", file=sys.stderr)
+        return 1
+    stopping = threading.Event()
+    try:
+        run_hunt(config.data_dir, config.fee, config.slippage, budget=config.budget, stop=stopping.is_set,
+                 out=lambda line: print(line, flush=True))
+    except KeyboardInterrupt:
+        from .hunt import Hunt
+        summary = Hunt(config.data_dir, config.fee, config.slippage).summary()
+        print(f"\nStopped. Tried {summary['tried']}, killed {summary['killed']}, survived {summary['survived']}. "
+              "Run it again to carry on.")
+    except (OSError, ValueError) as exc:
+        print(f"The hunter stopped: {exc}", file=sys.stderr)
+        return 1
+    finally:
+        lock.release()
+    return 0
+
+
+def run_approve(config: Config) -> int:
+    """``--approve ID``: write down that you approve a ready survivor. Nothing is traded."""
+    from .hunt import Hunt, HuntError
+
+    try:
+        entry = Hunt(config.data_dir, config.fee, config.slippage).approve(config.approve)
+    except (HuntError, OSError) as exc:
+        print(f"Not approved: {exc}", file=sys.stderr)
+        return 1
+    print(f"Approved {entry['id']} on {entry['at'][:10]} after {entry['paper']['days']} paper days "
+          f"(Sharpe {entry['paper']['sharpe']}, {entry['paper']['return_pct']:+.1f}%).")
+    print("Mini Hedge Fund has no connection to any broker or exchange, so nothing was traded. "
+          "The rule and its numbers are in hunt/approvals.jsonl.")
+    return 0
+
+
 def run_verify(config: Config) -> int:
     """``--verify [FILE]``: check the chain of daily fingerprints, and with no FILE the fund's trades too."""
     from . import ledger
@@ -406,6 +449,10 @@ def main(argv=None, prog: str = "mini-hedge-fund") -> int:
         return run_doctor(config)
     if config.notify_test:
         return run_notify_test()
+    if config.hunt:
+        return run_hunter(config)
+    if config.approve:
+        return run_approve(config)
     if config.verify is not None:  # reads files only: no lock, no prices
         return run_verify(config)
     if config.long_replay:  # reads prices only: no fund, no lock, no server
