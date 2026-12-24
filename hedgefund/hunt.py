@@ -1,10 +1,12 @@
 """The strategy hunter: proposes daily rules, tests them with fees, kills what fails on prices it never saw.
 
-Four roles, kept apart on purpose:
+Five roles, kept apart on purpose:
 
 - The **proposer** writes new rules. It only ever sees how earlier ideas did on the search prices
   (2018 to 2022). It never sees a held-back result, so it cannot steer toward them.
 - The **tester** replays a rule on the search prices, with fees and slippage, and kills the weak ones.
+  The **skeptic** then tries to break each survivor on the same prices: doubled costs, each market
+  left out in turn, settings 20% shorter and longer. It can reject a rule but never change it.
 - The **judge** holds the held-back prices (1 January 2023 to the day the hunter first ran). It gives
   each rule one look, charges fees, needs a Sharpe ratio of at least 1.5, and lowers its verdict for
   every rule it has ever judged: the more looks, the more likely the best one is luck.
@@ -324,6 +326,53 @@ class Tester:
         return result, None
 
 
+class Skeptic:
+    """Tries to break a rule that passed the tester, on the same search prices, before it may use up a
+    held-back look. It can only reject: it never changes the rule."""
+
+    def __init__(self, tester: "Tester"):
+        self.candles, self.fee, self.slippage = tester.candles, tester.fee, tester.slippage
+
+    def neighbours(self, spec: dict) -> list[dict]:
+        """The rule with each main setting 20% shorter and 20% longer."""
+        out = []
+        for name, (low, high) in ENTRIES[spec["entry"]].items():
+            for factor in (0.8, 1.2):
+                new = dict(spec)
+                value = spec[name] * factor
+                new[name] = min(high, max(low, round(value, 2) if name in FLOATS else int(round(value))))
+                try:
+                    if new != spec:
+                        out.append(validate(new))
+                except HuntError:
+                    pass
+        return out
+
+    def score(self, spec, candles=None, fee=None, slippage=None) -> float:
+        result = replay(spec, candles or self.candles, SEARCH_START, fee or self.fee, slippage or self.slippage)
+        return result["sharpe"] if result else 0.0
+
+    def attack(self, spec: dict, own: float) -> tuple[dict, str | None]:
+        report: dict = {}
+        doubled = self.score(spec, fee=self.fee * 2, slippage=self.slippage * 2)
+        report["double_costs_sharpe"] = doubled
+        if doubled < SEARCH_BAR / 2:
+            return report, f"skeptic: Sharpe falls to {doubled:.2f} when fees and slippage double"
+        drops = {symbol: self.score(spec, {s: rows for s, rows in self.candles.items() if s != symbol})
+                 for symbol in self.candles}
+        report["without_one_market"] = drops
+        weakest = min(drops, key=drops.get)
+        if drops[weakest] <= 0:
+            return report, f"skeptic: loses money without {'Gold' if weakest == 'GOLD' else weakest}, so one market carries it"
+        near = [self.score(n) for n in self.neighbours(spec)]
+        report["neighbours"] = near
+        held = sum(1 for value in near if value >= own / 2 and value > 0)
+        if near and held < len(near) * 0.75:
+            return report, (f"skeptic: only {held} of {len(near)} nearby settings keep half its Sharpe, "
+                            "so it looks fitted to these prices")
+        return report, None
+
+
 class Judge:
     """Holds the held-back prices. Gives each rule one look and counts every look it has ever given."""
 
@@ -447,6 +496,7 @@ class Hunt:
             self.candles = self._prices()
             self.loaded_at = self.clock()
             self.tester = Tester(self.candles, self.fee, self.slippage)
+            self.skeptic = Skeptic(self.tester)
             self.judge = Judge(self.candles, self.state["held_back_end"], self.fee, self.slippage)
 
     def one(self) -> dict:
@@ -459,6 +509,8 @@ class Hunt:
         entry = {"n": len(self.ideas) + 1, "id": fingerprint(spec), "spec": spec, "rule": describe(spec),
                  "source": source, "at": datetime.fromtimestamp(self.clock(), timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
         entry["search"], reason = self.tester.test(spec)
+        if reason is None:
+            entry["skeptic"], reason = self.skeptic.attack(spec, entry["search"]["sharpe"])
         if reason is None:
             looks = 1 + sum(1 for idea in self.ideas if "held_back" in idea)
             entry["held_back"], reason = self.judge.judge(spec, looks)
@@ -505,6 +557,7 @@ class Hunt:
         for idea in killed:
             stage = idea["why"].split(":")[0]
             key = "too few trades" if "too few" in idea["why"] else "weak on search prices" if stage == "search" \
+                else "broken by the skeptic" if stage == "skeptic" \
                 else "luck after many looks" if "looks" in idea["why"] else "under the bar on held-back prices"
             reasons[key] = reasons.get(key, 0) + 1
         best = max((idea for idea in self.ideas if "held_back" in idea),

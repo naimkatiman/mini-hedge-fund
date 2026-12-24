@@ -167,7 +167,7 @@ fails. It runs until you stop it (Ctrl+C), carries on where it was when you star
 keeps every idea in `data/hunt/ideas.jsonl`, the killed ones too, with the reason. `--budget 500`
 stops after 500 ideas.
 
-Four roles are kept apart so that no part can approve its own idea:
+Five roles are kept apart so that no part can approve its own idea:
 
 1. **The proposer** writes a rule: a trend, breakout, momentum or dip rule, with or without a trend
    filter, a trailing stop, a time limit and smaller positions in wild markets. It only sees how
@@ -177,11 +177,15 @@ Four roles are kept apart so that no part can approve its own idea:
 2. **The tester** replays the rule on 1 October 2018 to 31 December 2022 (BTC, ETH, SOL and gold
    in equal parts). It needs a Sharpe ratio of 1.0 after fees, at least 10 trades and a gain in
    both halves.
-3. **The judge** gives the rule one look at the held-back prices, from 1 January 2023 to the day
+3. **The skeptic** tries to break the rule on the same search prices: doubled fees and slippage
+   (Sharpe must stay at 0.5 or more), each market left out in turn (it must still make money) and
+   its settings 20% shorter and longer (three in four must keep half its Sharpe). It can reject a
+   rule but never change it, and it uses up no held-back look.
+4. **The judge** gives the rule one look at the held-back prices, from 1 January 2023 to the day
    the hunter first ran. It needs a **Sharpe ratio of 1.5 after fees**, and the chance that a rule
    with no edge does this well, adjusted for every rule it has ever judged, must stay under 5%.
    The more ideas you try, the harder this gets, and that is the point.
-4. **Paper trading.** A survivor gets its own $10,000 of paper money from the day it passes. Those
+5. **Paper trading.** A survivor gets its own $10,000 of paper money from the day it passes. Those
    prices did not exist when it was chosen, so this is the only truly unseen test. After 90 paper
    days with a Sharpe of 1.5 or more after fees, the dashboard marks it ready for you. After 180
    days under the bar, it is dropped.
@@ -190,7 +194,8 @@ Four roles are kept apart so that no part can approve its own idea:
 Hedge Fund has no connection to any broker or exchange and never places a real order.
 
 **Does the hunter work?** `python scripts/hunt_selftest.py` runs it on made-up prices where the
-answer is known. On random prices (no rule has an edge), 300 ideas gave 0 survivors. On prices
+answer is known. On random prices (no rule has an edge), 300 ideas gave 0 survivors, and the
+skeptic stopped every one before it reached the held-back prices (11 would have without it). On prices
 with a planted trend (a hidden drift of 0.3% a day that flips about every 60 days), 300 ideas
 gave 1 survivor, a rule with a held-back Sharpe of 1.59. So it does not invent edges, and it finds
 a real one, though only a clear one: the price of counting every try. The workflow runs this test
