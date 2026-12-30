@@ -480,7 +480,9 @@ internet needed).
 - **They can trail for years.** From 2023 to 2026 holding made more, with a much deeper fall.
 - **Every replay looks back** at prices that are already known. Only the live fund is a true test.
 - **Simulated fills.** Trades fill at the last price plus fixed slippage (0.05%) and Kraken's taker
-  fee (0.26%). Real orders can fill worse, especially in fast markets.
+  fee (0.26%). Real orders can fill worse, especially in fast markets. Every price check also
+  measures half of Kraken's bid-ask gap, and the dashboard's **Bid-ask gap** shows it against the
+  0.05% charged, so you can see whether the fixed charge is on the safe side.
 - **One decision a day.** It does not react to a crash until the daily candle has closed.
 - **It only trades while running.** Sleep, shutdowns and network outages leave gaps.
 - **PAXG is not spot gold.** It usually tracks within a fraction of a percent, but not always.

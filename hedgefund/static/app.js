@@ -622,10 +622,26 @@ function renderLive() {
     fact("Fees paid", esc(money(a.fees_paid))),
     a.split ? fact("Came from", delta(a.split.price_moves, money(a.split.price_moves, { sign: true })) + " prices, " + esc(money(a.split.fees + a.split.slippage, { sign: true })) + " costs",
       "Price moves, then fees plus slippage. Slippage is how much worse each fill was than the quoted price.") : "",
+    spreadFact(a.spread),
     fact("Worst fall", esc(signedPct(a.max_drawdown_pct)), "The biggest drop from a high to a later low"),
     vsReplayFact(d.strategies || []),
     fact("Started", esc(a.inception ? fullTime(a.inception) : "\u2013")),
   ].join(""));
+}
+
+/** The bid-ask gap measured on each price check, against the slippage charged on every fill. */
+function spreadFact(sp) {
+  if (!sp || !sp.markets || !sp.markets.length) return "";
+  const charged = fmtNum(sp.charged_pct, 2, 3) + "%";
+  const worst = sp.markets.find((m) => m.symbol === sp.worst);
+  const title = "Half the gap between the best bid and ask on Kraken, which a trade crossing it pays. The median of every price check so far, for the market where it is widest, against the slippage charged on every fill.";
+  if (sp.verdict === "too_early" || !worst) {
+    const most = Math.max(...sp.markets.map((m) => m.checks));
+    return "<div title=\"" + esc(title) + "\"><dt>Bid-ask gap</dt><dd>Measuring (" + esc(String(most)) + " of 3 checks)</dd></div>";
+  }
+  const measured = fmtNum(worst.median_pct, 2, 3) + "%";
+  const value = sp.verdict === "covered" ? esc(measured) + " vs " + esc(charged) + " charged" : '<span class="warn">' + esc(measured) + " vs only " + esc(charged) + " charged</span>";
+  return "<div title=\"" + esc(title) + "\"><dt>Bid-ask gap</dt><dd>" + value + "</dd></div>";
 }
 
 /** One line on whether each robot trades live the way its replay said it would. */

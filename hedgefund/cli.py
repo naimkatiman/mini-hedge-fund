@@ -100,6 +100,21 @@ def money_signed(value: float) -> str:
     return ("-" if value < 0 else "+") + f"${abs(value):,.2f}"
 
 
+def spread_line(spread: dict | None) -> str | None:
+    """The measured bid-ask half-spread against the slippage charged, in one line; None without data."""
+    if not spread:
+        return None
+    worst = next((m for m in spread["markets"] if m["symbol"] == spread["worst"]), None)
+    charged = f"{spread['charged_pct']:.3g}% is charged a side"
+    if spread["verdict"] == "too_early" or worst is None:
+        most = max(m["checks"] for m in spread["markets"])
+        return f"measured on {plural(most, 'price check')} so far; {charged}"
+    measured = f"{worst['symbol']} half-spread {worst['median_pct']:.3g}% (median of {worst['checks']} checks)"
+    if spread["verdict"] == "covered":
+        return f"{measured}; {charged}, so costs are on the safe side"
+    return f"{measured}; only {charged}, so results may be too kind"
+
+
 def summary(state: dict, color: bool) -> str:
     account, status, replay = state["account"], state["status"], state["backtest"]
     lines = [
@@ -113,6 +128,9 @@ def summary(state: dict, color: bool) -> str:
     if split:
         lines.append(f"  Came from    price moves {money_signed(split['price_moves'])}, fees {money_signed(split['fees'])},"
                      f" slippage {money_signed(split['slippage'])}")
+    spread = spread_line(account.get("spread"))
+    if spread:
+        lines.append(f"  Spread       {spread}")
     replay_by_id = {row["id"]: row for row in (replay or {}).get("strategies", [])}
     for strategy in state["strategies"]:
         line = f"  {strategy['name']:<17} live {signed(strategy['return_pct'], color)}, {plural(strategy['trades'], 'trade')}"
