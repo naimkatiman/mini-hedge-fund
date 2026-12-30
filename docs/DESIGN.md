@@ -172,8 +172,9 @@ step to add a strategy. `CLASSIC = [TrendFollowing(), MeanReversion()]` is only 
 - Measured spread: every Kraken ticker check also records half the best bid-ask gap as a percent of
   the mid (`hedgefund/spread.py`, the newest 500 checks per market, saved with the fund and kept on
   reset). The median of the widest market is set against the slippage charged: "covered" when it is
-  at or below the charge, "higher" when the charge is too kind, "too_early" under 3 checks. Feeds
-  without a bid and ask (demo, fallbacks) record nothing.
+  at or below the charge, "higher" when the charge is too kind, "too_early" while any measured
+  market has under 3 checks. It is the quoted top-of-book gap at check times, not depth. Feeds
+  without a bid and ask (demo, fallbacks) and stale quotes record nothing.
 - Position per (strategy, symbol): qty, avg_entry, opened_at, high_since_entry.
 - Realized P&L on sell = (fill - avg_entry) * qty - sell fee - buy fee attributed to that qty.
   Win = realized P&L > 0. Per-strategy: trades, closed trades, wins, realized, unrealized, fees.
@@ -239,7 +240,7 @@ State JSON (all times ISO 8601 UTC with `Z`, money as floats, nulls allowed wher
               "day_change_pct": 0.4,         // vs 24h ago (vs starting capital while younger; null after a gap)
               "slippage_paid": 3.1,
               "split": {"price_moves": 246.9, "fees": -12.4, "slippage": -3.1},  // where the pnl came from; the three add up to it
-              "spread": {"charged_pct": 0.05, "verdict": "covered", "worst": "SOL",  // null without bid/ask data
+              "spread": {"charged_pct": 0.05, "verdict": "covered", "worst": "SOL", "min_checks": 3, "keep": 500,  // null without bid/ask data
                          "markets": [{"symbol": "SOL", "checks": 120, "median_pct": 0.0083, "high_pct": 0.012}]}},
   "strategies": [{"id": "trend", "name": "Trend Following",
                   "description": "Buys when the short-term average climbs above the long-term average, sells when it drops back.",

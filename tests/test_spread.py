@@ -1,5 +1,6 @@
 """The measured bid-ask spread against the slippage the fund charges."""
 
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -30,6 +31,15 @@ class HalfSpreadTests(unittest.TestCase):
         btc = quotes["BTC"]
         self.assertEqual((btc.bid, btc.ask), (47151.7, 47151.8))
         self.assertLess(half_spread_pct(btc.bid, btc.ask), 0.001)
+
+    def test_a_crossed_or_zero_bid_is_dropped_but_the_price_kept(self):
+        payload = load_fixture("kraken_ticker.json")
+        payload["result"]["XXBTZUSD"]["b"][0] = "47200.0"  # above the ask
+        payload["result"]["XETHZUSD"]["b"][0] = "0"
+        quotes = parse_kraken_ticker(payload, SYMBOLS.values(), 0)
+        for symbol in ("BTC", "ETH"):
+            self.assertGreater(quotes[symbol].price, 0)
+            self.assertEqual((quotes[symbol].bid, quotes[symbol].ask), (None, None))
 
     def test_a_ticker_without_bid_and_ask_still_gives_a_price(self):
         payload = load_fixture("kraken_ticker.json")
@@ -76,6 +86,23 @@ class SpreadLogTests(unittest.TestCase):
         self.assertEqual(SpreadLog(saved).to_dict(), saved)
         self.assertEqual(SpreadLog({"BTC": ["x", -1, 0.01]}).to_dict(), {"BTC": [0.01]})
 
+    def test_a_market_with_too_few_checks_keeps_the_verdict_early(self):
+        log = SpreadLog()
+        for _ in range(MIN_CHECKS):
+            log.add("BTC", 99.99, 100.01)
+        log.add("SOL", 99.8, 100.2)  # wide, but only one check: it must not be hidden by "covered"
+        state = log.state(0.0005, ["BTC", "SOL"])
+        self.assertEqual((state["verdict"], state["worst"]), ("too_early", None))
+        self.assertIn("1 price check", spread_line(state))
+
+    def test_corrupt_saved_data_is_ignored(self):
+        for saved in (None, [], "x", {"BTC": "x"}, {"BTC": [float("inf"), float("nan"), True, 0.02]}):
+            self.assertEqual(SpreadLog(saved).to_dict().get("BTC", [0.02]), [0.02])
+
+    def test_only_the_fund_markets_are_saved(self):
+        log = SpreadLog({"BTC": [0.01], "DOGE": [0.3]})
+        self.assertEqual(log.to_dict(["BTC"]), {"BTC": [0.01]})
+
     def test_the_median_ignores_one_wide_check(self):
         log = SpreadLog()
         for gap in (0.02, 0.02, 0.02, 0.02, 2.0):
@@ -109,12 +136,31 @@ class EngineSpreadTests(unittest.TestCase):
         checks = {m["symbol"]: m["checks"] for m in state["markets"]}
         self.assertEqual(checks, {"BTC": 3, "ETH": 3})
         self.assertEqual((state["verdict"], state["worst"]), ("covered", "ETH"))
-        self.assertIn("safe side", spread_line(state))
+        self.assertIn("covers the quoted spread", spread_line(state))
 
     def test_a_feed_without_bid_and_ask_shows_nothing(self):
         engine = self.engine()
         self.assertIsNone(engine.tick()["account"]["spread"])
         engine.stop()
+
+    def test_a_stale_quote_is_not_measured(self):
+        self.feed.spread = {"BTC": 0.02}
+        self.feed.quote_age = 10 ** 6
+        engine = self.engine()
+        self.assertIsNone(engine.tick()["account"]["spread"])
+        engine.stop()
+
+    def test_a_fund_saved_before_spreads_were_kept_still_loads(self):
+        engine = self.engine()
+        engine.tick()
+        engine.stop()
+        with sqlite3.connect(self.config.db_path) as conn:
+            conn.execute("DELETE FROM meta WHERE key = 'spreads'")
+        self.feed.spread = {"BTC": 0.02}
+        again = self.engine()
+        state = again.tick()["account"]["spread"]
+        again.stop()
+        self.assertEqual(state["markets"][0]["checks"], 1)
 
     def test_a_reset_keeps_the_measured_spread(self):
         self.feed.spread = {"BTC": 0.02}

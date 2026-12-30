@@ -107,11 +107,11 @@ def spread_line(spread: dict | None) -> str | None:
     worst = next((m for m in spread["markets"] if m["symbol"] == spread["worst"]), None)
     charged = f"{spread['charged_pct']:.3g}% is charged a side"
     if spread["verdict"] == "too_early" or worst is None:
-        most = max(m["checks"] for m in spread["markets"])
-        return f"measured on {plural(most, 'price check')} so far; {charged}"
+        fewest = min(m["checks"] for m in spread["markets"])
+        return f"measured on {plural(fewest, 'price check')} so far; {charged}"
     measured = f"{worst['symbol']} half-spread {worst['median_pct']:.3g}% (median of {worst['checks']} checks)"
     if spread["verdict"] == "covered":
-        return f"{measured}; {charged}, so costs are on the safe side"
+        return f"{measured}; {charged}, which covers the quoted spread"
     return f"{measured}; only {charged}, so results may be too kind"
 
 

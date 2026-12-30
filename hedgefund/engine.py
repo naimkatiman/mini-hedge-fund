@@ -584,7 +584,7 @@ class Engine:
             self.store.save(inception=self.inception, symbols=self.symbols, portfolio=self.portfolio,
                             benchmark_entries=self.benchmark.entries, last_candles=self._last_candles,
                             new_trades=self._unsaved_trades, snapshot=snapshot, events=self._pending_events,
-                            mode=self.mode, last_prices=last_prices, spreads=self._spreads.to_dict())
+                            mode=self.mode, last_prices=last_prices, spreads=self._spreads.to_dict(self.symbols))
         except Exception as exc:
             error = describe_error(exc)
             if self._save_error is None:

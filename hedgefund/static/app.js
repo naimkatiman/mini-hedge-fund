@@ -630,18 +630,18 @@ function renderLive() {
 }
 
 /** The bid-ask gap measured on each price check, against the slippage charged on every fill. */
+const sigPct = (v) => new Intl.NumberFormat("en-US", { maximumSignificantDigits: 2 }).format(v) + "%";
 function spreadFact(sp) {
   if (!sp || !sp.markets || !sp.markets.length) return "";
-  const charged = fmtNum(sp.charged_pct, 2, 3) + "%";
   const worst = sp.markets.find((m) => m.symbol === sp.worst);
-  const title = "Half the gap between the best bid and ask on Kraken, which a trade crossing it pays. The median of every price check so far, for the market where it is widest, against the slippage charged on every fill.";
+  const title = "Half the gap between the best bid and ask on Kraken, which a trade crossing it pays. The median of the newest price checks (up to " + (sp.keep || 500) + "), for the market where it is widest, against the slippage charged on every fill. It is the quoted gap at check times only, not how deep the market is.";
+  const wrap = (value) => "<div title=\"" + esc(title) + "\"><dt>Bid-ask gap</dt><dd>" + value + "</dd></div>";
   if (sp.verdict === "too_early" || !worst) {
-    const most = Math.max(...sp.markets.map((m) => m.checks));
-    return "<div title=\"" + esc(title) + "\"><dt>Bid-ask gap</dt><dd>Measuring (" + esc(String(most)) + " of 3 checks)</dd></div>";
+    const fewest = Math.min(...sp.markets.map((m) => m.checks));
+    return wrap("Measuring (" + esc(String(fewest)) + " of " + esc(String(sp.min_checks || 3)) + " checks)");
   }
-  const measured = fmtNum(worst.median_pct, 2, 3) + "%";
-  const value = sp.verdict === "covered" ? esc(measured) + " vs " + esc(charged) + " charged" : '<span class="warn">' + esc(measured) + " vs only " + esc(charged) + " charged</span>";
-  return "<div title=\"" + esc(title) + "\"><dt>Bid-ask gap</dt><dd>" + value + "</dd></div>";
+  const text = esc(sigPct(worst.median_pct)) + (sp.verdict === "covered" ? " vs " : " vs only ") + esc(sigPct(sp.charged_pct)) + " charged";
+  return wrap(sp.verdict === "covered" ? text : '<span class="warn">' + text + "</span>");
 }
 
 /** One line on whether each robot trades live the way its replay said it would. */
