@@ -120,6 +120,11 @@ def summary(state: dict, color: bool) -> str:
         if row:
             win = "n/a" if row["win_rate"] is None else f"{row['win_rate']:.0f}%"
             line += f"  | replay {signed(row['return_pct'], color)}, {plural(row['trades'], 'trade')}, win rate {win}"
+        gap = strategy.get("vs_replay")
+        if gap and gap["verdict"] != "too_early":
+            words = {"as_expected": "as the replay expected", "worse": "worse than the replay expected",
+                     "better": "better than the replay expected"}[gap["verdict"]]
+            line += f"  | {words} ({gap['low_pct']:+.2f}% to {gap['high_pct']:+.2f}%)"
         lines.append(line)
     lines.append(f"  Replay       {replay['verdict'] if replay else 'not available yet (waiting for candles)'}")
     for market in state["markets"]:

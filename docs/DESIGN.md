@@ -238,7 +238,10 @@ State JSON (all times ISO 8601 UTC with `Z`, money as floats, nulls allowed wher
                   "description": "Buys when the short-term average climbs above the long-term average, sells when it drops back.",
                   "allocation": 5000, "equity": 5150.2, "pnl": 150.2, "return_pct": 3.0,
                   "trades": 6, "closed_trades": 3, "win_rate": 66.7, "exposure_pct": 50.0,
-                  "timeframe": 86400, "params": {"fast": 20, "slow": 50}}],
+                  "timeframe": 86400, "params": {"fast": 20, "slow": 50},
+                  // the live record against the replay's range over the same time (about 19 in 20);
+                  // verdict too_early | as_expected | worse | better; null without a replay
+                  "vs_replay": {"verdict": "as_expected", "expected_pct": 0.4, "low_pct": -3.1, "high_pct": 4.0}}],
   "markets": [{"symbol": "BTC", "display": "BTC/USD", "source": "kraken", "price": 47215.0,
                "change_24h_pct": 1.2, "updated": "...", "stale": false, "warming_up": null,
                "sparkline": [ /* last 96 closes */ ],
@@ -258,7 +261,8 @@ State JSON (all times ISO 8601 UTC with `Z`, money as floats, nulls allowed wher
                            "split": {"price_moves": 221.0, "fees": -36.4, "slippage": -4.6}},
                "benchmark_return_pct": -0.6, "benchmark_max_drawdown_pct": -4.0,
                "strategies": [{"id": "trend", "return_pct": 2.5, "trades": 8, "win_rate": 50.0, "max_drawdown_pct": -1.9,
-                               "split": {"price_moves": 148.2, "fees": -20.8, "slippage": -2.4}}],
+                               "split": {"price_moves": 148.2, "fees": -20.8, "slippage": -2.4},
+                               "bar_drift": [0.00012, 0.0041]}],   // mean and spread of the log return per bar
                "equity_curve": [{"t": "...", "equity": 10000.0, "benchmark": 10000.0}],
                "verdict": "Over the last 7 days the fund returned +1.80% vs buy-and-hold -0.60%."},  // null until computed
   "robustness": {                                 // the long replays ("Does it hold up?")
