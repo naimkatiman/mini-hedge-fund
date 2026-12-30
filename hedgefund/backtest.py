@@ -164,6 +164,7 @@ def run_backtest(candles_by_symbol: dict[str, list[Candle]], strategies: list[St
             "return_pct": summary["return_pct"],
             "trades": summary["trades"],
             "win_rate": summary["win_rate"],
+            "split": summary["split"],
             "max_drawdown_pct": round(max_drawdown_pct(sleeve_curves[strategy.id]), 2),
         })
     start, end = times[0], times[-1] + timeframe
@@ -178,6 +179,7 @@ def run_backtest(candles_by_symbol: dict[str, list[Candle]], strategies: list[St
             "return_pct": round(fund_return, 2),
             "max_drawdown_pct": round(max_drawdown_pct([point[1] for point in curve]), 2),
             "trades": len(portfolio.trades),
+            "split": portfolio.split(),
         },
         "benchmark_return_pct": round(benchmark_return, 2),
         "benchmark_max_drawdown_pct": round(max_drawdown_pct([point[2] for point in curve]), 2),

@@ -231,7 +231,9 @@ State JSON (all times ISO 8601 UTC with `Z`, money as floats, nulls allowed wher
   "account": {"starting_capital": 10000, "equity": 10231.4, "cash": 6120.0, "exposure_pct": 40.2,
               "pnl": 231.4, "return_pct": 2.31, "fees_paid": 12.4, "max_drawdown_pct": -1.2,
               "sharpe": null, "inception": "...", "benchmark_return_pct": 1.1,
-              "day_change_pct": 0.4},        // vs 24h ago (vs starting capital while younger; null after a gap)
+              "day_change_pct": 0.4,         // vs 24h ago (vs starting capital while younger; null after a gap)
+              "slippage_paid": 3.1,
+              "split": {"price_moves": 246.9, "fees": -12.4, "slippage": -3.1}},  // where the pnl came from; the three add up to it
   "strategies": [{"id": "trend", "name": "Trend Following",
                   "description": "Buys when the short-term average climbs above the long-term average, sells when it drops back.",
                   "allocation": 5000, "equity": 5150.2, "pnl": 150.2, "return_pct": 3.0,
@@ -252,9 +254,11 @@ State JSON (all times ISO 8601 UTC with `Z`, money as floats, nulls allowed wher
               "realized_pnl": null, "reason": "EMA 20 crossed above EMA 50"}],   // newest first, max 100
   "equity_curve": [{"t": "...", "equity": 10000.0, "benchmark": 10000.0}],      // <= 500 points
   "backtest": {"from": "...", "to": "...", "bars": 672, "timeframe": "15m",
-               "account": {"return_pct": 1.8, "max_drawdown_pct": -2.1, "trades": 14},
+               "account": {"return_pct": 1.8, "max_drawdown_pct": -2.1, "trades": 14,
+                           "split": {"price_moves": 221.0, "fees": -36.4, "slippage": -4.6}},
                "benchmark_return_pct": -0.6, "benchmark_max_drawdown_pct": -4.0,
-               "strategies": [{"id": "trend", "return_pct": 2.5, "trades": 8, "win_rate": 50.0, "max_drawdown_pct": -1.9}],
+               "strategies": [{"id": "trend", "return_pct": 2.5, "trades": 8, "win_rate": 50.0, "max_drawdown_pct": -1.9,
+                               "split": {"price_moves": 148.2, "fees": -20.8, "slippage": -2.4}}],
                "equity_curve": [{"t": "...", "equity": 10000.0, "benchmark": 10000.0}],
                "verdict": "Over the last 7 days the fund returned +1.80% vs buy-and-hold -0.60%."},  // null until computed
   "robustness": {                                 // the long replays ("Does it hold up?")

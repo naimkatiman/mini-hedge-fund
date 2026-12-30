@@ -75,6 +75,7 @@ class Sleeve:
     wins: int = 0
     realized: float = 0.0
     fees: float = 0.0
+    slippage: float = 0.0  # what fills worse than the quoted price cost, in dollars
 
 
 class Portfolio:
@@ -123,6 +124,7 @@ class Portfolio:
         sleeve.cash = max(0.0, sleeve.cash - notional - fee)
         sleeve.trades += 1
         sleeve.fees += fee
+        sleeve.slippage += (fill - price) * qty
         self.positions[(strategy, symbol)] = Position(strategy, symbol, qty, fill, t, price, fee)
         self.prices.setdefault(symbol, price)
         return self._record(t, strategy, symbol, "buy", qty, fill, fee, notional, None, reason)
@@ -145,6 +147,7 @@ class Portfolio:
         sleeve.closed_trades += 1
         sleeve.wins += realized > 0
         sleeve.fees += fee
+        sleeve.slippage += (price - fill) * position.qty
         return self._record(t, strategy, symbol, "sell", position.qty, fill, fee, notional, realized, reason)
 
     def _record(self, t, strategy, symbol, side, qty, fill, fee, notional, realized, reason) -> Trade:
@@ -190,6 +193,21 @@ class Portfolio:
     def fees_paid(self) -> float:
         return sum(sleeve.fees for sleeve in self.sleeves.values())
 
+    def slippage_paid(self, strategy: str | None = None) -> float:
+        return sum(s.slippage for s in self.sleeves.values() if strategy is None or s.strategy == strategy)
+
+    def split(self, strategy: str | None = None) -> dict:
+        """Where the profit or loss came from, in dollars: price moves, minus fees, minus slippage.
+
+        The three always add up to the P&L (equity minus allocation), open positions included.
+        """
+        if strategy is None:
+            pnl, fees = self.equity() - self.starting_capital, self.fees_paid()
+        else:
+            pnl, fees = self.equity(strategy) - self.sleeves[strategy].allocation, self.sleeves[strategy].fees
+        slip = self.slippage_paid(strategy)
+        return {"price_moves": round(pnl + fees + slip, 2), "fees": round(-fees, 2), "slippage": round(-slip, 2)}
+
     def strategy_summary(self, strategy: str) -> dict:
         sleeve = self.sleeves[strategy]
         equity = self.equity(strategy)
@@ -206,6 +224,8 @@ class Portfolio:
             "realized_pnl": round(sleeve.realized, 2),
             "unrealized_pnl": round(self.unrealized(strategy), 2),
             "fees_paid": round(sleeve.fees, 2),
+            "slippage_paid": round(sleeve.slippage, 2),
+            "split": self.split(strategy),
         }
 
     # ----- persistence -----

@@ -579,7 +579,7 @@ class RealEngineTests(unittest.TestCase):
         self.assertTrue(all(m["source"] == "demo" for m in state["markets"]))
         self.assertTrue(state["backtest"]["equity_curve"])
         for row in state["backtest"]["strategies"]:
-            self.assertEqual(set(row), {"id", "return_pct", "trades", "win_rate", "max_drawdown_pct"})
+            self.assertEqual(set(row), {"id", "return_pct", "trades", "win_rate", "max_drawdown_pct", "split"})
         self.assertTrue(state["status"]["last_update"].endswith("Z"))
 
     def test_stream_sends_the_real_state_first(self):
