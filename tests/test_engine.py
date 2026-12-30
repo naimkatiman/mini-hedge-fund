@@ -70,6 +70,9 @@ class StateTest(EngineTestCase):
         self.assertTrue(ACCOUNT_KEYS <= set(state["account"]))
         for strategy in state["strategies"]:
             self.assertTrue(STRATEGY_KEYS <= set(strategy))
+            # a fund that started a moment ago is too young to judge against its replay
+            self.assertIn(strategy["vs_replay"]["verdict"] if strategy["vs_replay"] else None, {None, "too_early"})
+            self.assertAlmostEqual(sum(strategy["split"].values()), strategy["pnl"], delta=0.05)
         for market in state["markets"]:
             self.assertTrue(MARKET_KEYS <= set(market))
             self.assertIsNone(market["warming_up"])

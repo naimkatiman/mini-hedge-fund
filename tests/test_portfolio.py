@@ -8,7 +8,7 @@ import unittest
 import support  # noqa: F401  (puts the project on sys.path)
 
 from hedgefund.portfolio import (
-    Benchmark, Portfolio, downsample, iso, max_drawdown_pct, sharpe_ratio,
+    Benchmark, Portfolio, bar_drift, downsample, iso, max_drawdown_pct, sharpe_ratio, versus_replay,
 )
 
 FEE, SLIP = 0.0026, 0.0005
@@ -197,3 +197,23 @@ class MetricsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class VersusReplayTest(unittest.TestCase):
+    def test_drift_needs_enough_bars(self):
+        self.assertIsNone(bar_drift([100.0] * 10))
+        mean, spread = bar_drift([100 * math.exp(0.001 * i) for i in range(100)])
+        self.assertAlmostEqual(mean, 0.001)
+        self.assertAlmostEqual(spread, 0.0, places=9)
+
+    def test_verdicts(self):
+        # replay: +0.1% a bar on average, 1% spread; 100 bars live means expected about +10.5%, range +/- 20 points
+        self.assertEqual(versus_replay(5.0, 10, 0.001, 0.01, min_bars=96)["verdict"], "too_early")
+        ok = versus_replay(8.0, 100, 0.001, 0.01, min_bars=96)
+        self.assertEqual(ok["verdict"], "as_expected")
+        self.assertAlmostEqual(ok["expected_pct"], 10.52, places=2)
+        self.assertLess(ok["low_pct"], 8.0)
+        self.assertGreater(ok["high_pct"], 8.0)
+        self.assertEqual(versus_replay(-20.0, 100, 0.001, 0.01, min_bars=96)["verdict"], "worse")
+        self.assertEqual(versus_replay(60.0, 100, 0.001, 0.01, min_bars=96)["verdict"], "better")
+

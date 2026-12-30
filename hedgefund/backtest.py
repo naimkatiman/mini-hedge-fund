@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from .config import SLIPPAGE, TAKER_FEE
 from .market import DAY, TIMEFRAME, Candle
-from .portfolio import Benchmark, Portfolio, Position, Trade, downsample, iso, max_drawdown_pct, pct_change
+from .portfolio import Benchmark, Portfolio, Position, Trade, bar_drift, downsample, iso, max_drawdown_pct, pct_change
 from .strategies import Strategy
 
 LOOKBACK = 300  # closed candles handed to a strategy (enough for EMA 50 to settle)
@@ -107,6 +107,11 @@ def settled_times(times: list[int], strategies: list[Strategy]) -> list[int]:
     return times[warmup:] if len(times) - warmup >= MIN_SETTLED_BARS else times
 
 
+def drift_of(values: list[float]) -> list[float] | None:
+    found = bar_drift(values)
+    return None if found is None else [round(found[0], 8), round(found[1], 8)]
+
+
 def run_backtest(candles_by_symbol: dict[str, list[Candle]], strategies: list[Strategy], capital: float,
                  fee: float = TAKER_FEE, slippage: float = SLIPPAGE, bars: int = BACKTEST_BARS,
                  timeframe: int = TIMEFRAME, label: str = "15m", keep_curves: bool = False,
@@ -165,6 +170,7 @@ def run_backtest(candles_by_symbol: dict[str, list[Candle]], strategies: list[St
             "trades": summary["trades"],
             "win_rate": summary["win_rate"],
             "split": summary["split"],
+            "bar_drift": drift_of(sleeve_curves[strategy.id]),
             "max_drawdown_pct": round(max_drawdown_pct(sleeve_curves[strategy.id]), 2),
         })
     start, end = times[0], times[-1] + timeframe
@@ -175,6 +181,7 @@ def run_backtest(candles_by_symbol: dict[str, list[Candle]], strategies: list[St
         "to": iso(end),
         "bars": len(times),
         "timeframe": label,
+        "bar_seconds": timeframe,
         "account": {
             "return_pct": round(fund_return, 2),
             "max_drawdown_pct": round(max_drawdown_pct([point[1] for point in curve]), 2),

@@ -623,8 +623,18 @@ function renderLive() {
     a.split ? fact("Came from", delta(a.split.price_moves, money(a.split.price_moves, { sign: true })) + " prices, " + esc(money(a.split.fees + a.split.slippage, { sign: true })) + " costs",
       "Price moves, then fees plus slippage. Slippage is how much worse each fill was than the quoted price.") : "",
     fact("Worst fall", esc(signedPct(a.max_drawdown_pct)), "The biggest drop from a high to a later low"),
+    vsReplayFact(d.strategies || []),
     fact("Started", esc(a.inception ? fullTime(a.inception) : "\u2013")),
   ].join(""));
+}
+
+/** One line on whether each robot trades live the way its replay said it would. */
+function vsReplayFact(list) {
+  const WORDS = { as_expected: "as expected", worse: "worse than expected", better: "better than expected" };
+  const rows = list.filter((s) => s.vs_replay && WORDS[s.vs_replay.verdict]);
+  if (!list.some((s) => s.vs_replay)) return "";
+  const value = rows.length ? rows.map((s) => esc(s.name) + " " + esc(WORDS[s.vs_replay.verdict])).join(", ") : "Too early: after one day";
+  return "<div title=\"Each robot's live return against the range its replay expected over the same time, about 19 times in 20\"><dt>Against the replay</dt><dd>" + value + "</dd></div>";
 }
 
 // ---------- strategies: the same question for each robot, in one table ----------

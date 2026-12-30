@@ -20,7 +20,8 @@ from .config import Config
 from .market import (DAY, HISTORY_TIMEFRAMES, SOURCE_LABELS, TIMEFRAME, Candle, DemoFeed, FeedError, Quote, Reference,
                      describe_error)
 from .robustness import ALL_BARS, REFRESH_SECONDS, RETRY_SECONDS, long_replays, robustness_state, span_words
-from .portfolio import Benchmark, Portfolio, Trade, downsample, iso, max_drawdown_pct, pct_change, sharpe_ratio
+from .portfolio import (Benchmark, Portfolio, Trade, downsample, iso, max_drawdown_pct, pct_change, sharpe_ratio,
+                        versus_replay)
 from .store import Store, StoreError, thin_snapshots
 from .strategies import CLASSIC, STRATEGIES, Strategy
 
@@ -631,7 +632,7 @@ class Engine:
                 "benchmark_return_pct": round(pct_change(self.benchmark.value(prices), start), 2),
                 "day_change_pct": self._day_change(now, equity),
             },
-            "strategies": [self._strategy_state(strategy) for strategy in self.strategies],
+            "strategies": [self._strategy_state(strategy, now) for strategy in self.strategies],
             "watch": self._watch_state(),
             "hunt": self._hunt_state(),
             "markets": [self._market_state(symbol, now) for symbol in self.symbols],
@@ -728,10 +729,20 @@ class Engine:
             return None
         return round(pct_change(equity, earlier[-1][1]), 2)
 
-    def _strategy_state(self, strategy: Strategy) -> dict:
-        return {"id": strategy.id, "name": strategy.name, "description": strategy.description,
-                **self.portfolio.strategy_summary(strategy.id),
+    def _strategy_state(self, strategy: Strategy, now: float) -> dict:
+        summary = self.portfolio.strategy_summary(strategy.id)
+        return {"id": strategy.id, "name": strategy.name, "description": strategy.description, **summary,
+                "vs_replay": self._vs_replay(strategy.id, summary["return_pct"], now),
                 "warmup": strategy.warmup, "timeframe": strategy.timeframe, "params": dict(strategy.params)}
+
+    def _vs_replay(self, sid: str, live_return_pct: float, now: float) -> dict | None:
+        """The live paper record next to what the replay expected over the same time. None without a replay."""
+        replay = self._backtest or {}
+        row = next((r for r in replay.get("strategies", []) if r["id"] == sid), None)
+        if not row or not row.get("bar_drift") or not replay.get("bar_seconds"):
+            return None
+        bars = max(0.0, now - self.inception) / replay["bar_seconds"]
+        return versus_replay(live_return_pct, bars, *row["bar_drift"], min_bars=DAY / replay["bar_seconds"])
 
     def _market_state(self, symbol: str, now: float) -> dict:
         quote = self._quotes.get(symbol)

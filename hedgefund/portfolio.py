@@ -331,3 +331,30 @@ def downsample(points: list, max_points: int) -> list:
     last = len(points) - 1
     indexes = sorted({round(i * last / (max_points - 1)) for i in range(max_points)})
     return [points[i] for i in indexes]
+
+
+def bar_drift(values: list[float]) -> tuple[float, float] | None:
+    """Mean and spread (standard deviation) of the log return from one bar to the next. None if too short."""
+    steps = [math.log(b / a) for a, b in zip(values, values[1:]) if a > 0 and b > 0]
+    if len(steps) < 30:
+        return None
+    mean = sum(steps) / len(steps)
+    return mean, math.sqrt(sum((x - mean) ** 2 for x in steps) / (len(steps) - 1))
+
+
+def versus_replay(live_return_pct: float, live_bars: float, drift: float, spread: float,
+                  min_bars: float) -> dict:
+    """Score the live record against what the replay expected over the same length of time.
+
+    The replay's bar-to-bar drift and spread give an expected return and a range that covers about
+    19 times in 20 (2 spreads either side) if live trading behaves like the replay. Outside it,
+    something differs: the market, the costs, or the rule itself.
+    """
+    if live_bars < min_bars:
+        return {"verdict": "too_early", "expected_pct": None, "low_pct": None, "high_pct": None}
+    centre, width = drift * live_bars, 2 * spread * math.sqrt(live_bars)
+    pct = lambda x: round((math.exp(x) - 1) * 100, 2)
+    live = math.log(max(1e-9, 1 + live_return_pct / 100))
+    verdict = "as_expected" if abs(live - centre) <= width else ("worse" if live < centre else "better")
+    return {"verdict": verdict, "expected_pct": pct(centre), "low_pct": pct(centre - width), "high_pct": pct(centre + width)}
+
