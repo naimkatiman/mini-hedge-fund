@@ -96,6 +96,10 @@ def reference_text(reference: dict) -> str:
     return f"[{reference['label']} {reference['price']:,.2f}, basis {basis}{closed}]"
 
 
+def money_signed(value: float) -> str:
+    return ("-" if value < 0 else "+") + f"${abs(value):,.2f}"
+
+
 def summary(state: dict, color: bool) -> str:
     account, status, replay = state["account"], state["status"], state["backtest"]
     lines = [
@@ -105,6 +109,10 @@ def summary(state: dict, color: bool) -> str:
         f"  Fund equity  ${account['equity']:,.2f} ({signed(account['return_pct'], color)})"
         f"   buy & hold {signed(account['benchmark_return_pct'], color)}   fees paid ${account['fees_paid']:,.2f}",
     ]
+    split = account.get("split")
+    if split:
+        lines.append(f"  Came from    price moves {money_signed(split['price_moves'])}, fees {money_signed(split['fees'])},"
+                     f" slippage {money_signed(split['slippage'])}")
     replay_by_id = {row["id"]: row for row in (replay or {}).get("strategies", [])}
     for strategy in state["strategies"]:
         line = f"  {strategy['name']:<17} live {signed(strategy['return_pct'], color)}, {plural(strategy['trades'], 'trade')}"

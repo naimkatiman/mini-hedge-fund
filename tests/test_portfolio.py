@@ -47,6 +47,39 @@ class TradingTest(unittest.TestCase):
         self.assertAlmostEqual(summary["fees_paid"], round(buy.fee + sell.fee, 2))
         self.assertAlmostEqual(portfolio.slot_value("trend", "BTC"), 1250 + expected)  # slot compounds
 
+    def test_split_adds_up_to_the_pnl(self):
+        """Price moves minus fees minus slippage is the P&L, for a sleeve and the fund, with a trade still open."""
+        portfolio = new_portfolio()
+        buy = portfolio.buy("trend", "BTC", 100.0, 1, "in")
+        portfolio.sell("trend", "BTC", 110.0, 2, "out")
+        portfolio.buy("trend", "ETH", 50.0, 3, "in")
+        portfolio.buy("meanrev", "SOL", 20.0, 3, "in")
+        portfolio.mark({"ETH": 47.0, "SOL": 21.5})
+        for sid in ("trend", "meanrev", None):
+            split = portfolio.split(sid)
+            pnl = portfolio.equity(sid) - (portfolio.starting_capital if sid is None else portfolio.sleeves[sid].allocation)
+            self.assertAlmostEqual(split["price_moves"] + split["fees"] + split["slippage"], pnl, places=1)
+            self.assertLessEqual(split["fees"], 0)
+            self.assertLessEqual(split["slippage"], 0)
+        # slippage on the BTC round trip: 0.05% worse on the way in and on the way out
+        btc_slip = (100.05 - 100.0) * buy.qty + (110.0 - 110.0 * (1 - SLIP)) * buy.qty
+        self.assertGreater(portfolio.slippage_paid("trend"), btc_slip - 1e-9)
+        # with no costs, the price moves alone are the BTC gain (+$10 a coin on the round trip) plus the open ETH loss
+        free = Portfolio(10_000, ["trend"], ["BTC"], 0.0, 0.0)
+        coin = free.buy("trend", "BTC", 100.0, 1, "in")
+        free.sell("trend", "BTC", 110.0, 2, "out")
+        self.assertAlmostEqual(free.split("trend")["price_moves"], round(10 * coin.qty, 2))
+        self.assertEqual((free.split()["fees"], free.split()["slippage"]), (0, 0))
+
+    def test_old_saves_load_without_slippage(self):
+        portfolio = new_portfolio()
+        portfolio.buy("trend", "BTC", 100.0, 1, "in")
+        data = portfolio.to_dict()
+        for sleeve in data["sleeves"]:
+            sleeve.pop("slippage")
+        clone = Portfolio.from_dict(data, list(portfolio.positions.values()), portfolio.trades)
+        self.assertEqual(clone.slippage_paid(), 0.0)
+
     def test_losing_round_trip_counts_as_loss(self):
         portfolio = new_portfolio()
         portfolio.buy("meanrev", "SOL", 100.0, 1, "in")

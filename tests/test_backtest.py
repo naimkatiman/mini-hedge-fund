@@ -34,10 +34,10 @@ class BacktestTest(unittest.TestCase):
         self.assertEqual(result["bars"], len(self.times) - WARMUP)  # 720 Kraken candles: about 6 days
         self.assertEqual(result["timeframe"], "15m")
         self.assertTrue(result["from"].endswith("Z") and result["to"].endswith("Z"))
-        self.assertEqual(set(result["account"]), {"return_pct", "max_drawdown_pct", "trades"})
+        self.assertEqual(set(result["account"]), {"return_pct", "max_drawdown_pct", "trades", "split"})
         self.assertEqual([row["id"] for row in result["strategies"]], ["trend", "meanrev"])
         for row in result["strategies"]:
-            self.assertEqual(set(row), {"id", "return_pct", "trades", "win_rate", "max_drawdown_pct"})
+            self.assertEqual(set(row), {"id", "return_pct", "trades", "win_rate", "max_drawdown_pct", "split"})
             self.assertLessEqual(row["max_drawdown_pct"], 0)
         self.assertLessEqual(len(result["equity_curve"]), 500)
         self.assertEqual(set(result["equity_curve"][0]), {"t", "equity", "benchmark"})

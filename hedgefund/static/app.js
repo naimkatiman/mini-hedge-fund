@@ -620,6 +620,8 @@ function renderLive() {
     fact("Buy & hold", delta(a.benchmark_return_pct, signedPct(a.benchmark_return_pct))),
     fact("In the market", isNum(a.exposure_pct) ? esc(fmtNum(a.exposure_pct, 0, 0)) + "%" : "\u2013", "The rest is in cash"),
     fact("Fees paid", esc(money(a.fees_paid))),
+    a.split ? fact("Came from", delta(a.split.price_moves, money(a.split.price_moves, { sign: true })) + " prices, " + esc(money(a.split.fees + a.split.slippage, { sign: true })) + " costs",
+      "Price moves, then fees plus slippage. Slippage is how much worse each fill was than the quoted price.") : "",
     fact("Worst fall", esc(signedPct(a.max_drawdown_pct)), "The biggest drop from a high to a later low"),
     fact("Started", esc(a.inception ? fullTime(a.inception) : "\u2013")),
   ].join(""));

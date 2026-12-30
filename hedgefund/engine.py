@@ -621,6 +621,8 @@ class Engine:
                 "pnl": round(equity - start, 2),
                 "return_pct": round(pct_change(equity, start), 2),
                 "fees_paid": round(portfolio.fees_paid(), 2),
+                "slippage_paid": round(portfolio.slippage_paid(), 2),
+                "split": portfolio.split(),
                 "realized_pnl": round(portfolio.realized(), 2),
                 "unrealized_pnl": round(portfolio.unrealized(), 2),
                 "max_drawdown_pct": round(max_drawdown_pct([start] + [p[1] for p in self._series]), 2),
