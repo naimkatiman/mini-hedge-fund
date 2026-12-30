@@ -78,6 +78,8 @@ class Quote:
     price: float
     open: float | None
     t: float
+    bid: float | None = None  # best bid and ask, where the feed gives them (Kraken's ticker does)
+    ask: float | None = None
 
     @property
     def change_pct(self) -> float | None:
@@ -190,8 +192,14 @@ def parse_kraken_ticker(payload, specs: Iterable[SymbolSpec], now: float) -> dic
             opening = float(entry["o"]) if entry.get("o") else None
         except (KeyError, TypeError, ValueError, IndexError):
             continue
+        try:
+            bid, ask = float(entry["b"][0]), float(entry["a"][0])
+        except (KeyError, TypeError, ValueError, IndexError):
+            bid = ask = None
+        if bid is not None and not 0 < bid <= ask:
+            bid = ask = None
         if price > 0:
-            quotes[spec.symbol] = Quote(price=price, open=opening, t=now)
+            quotes[spec.symbol] = Quote(price=price, open=opening, t=now, bid=bid, ask=ask)
     return quotes
 
 

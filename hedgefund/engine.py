@@ -22,6 +22,7 @@ from .market import (DAY, HISTORY_TIMEFRAMES, SOURCE_LABELS, TIMEFRAME, Candle, 
 from .robustness import ALL_BARS, REFRESH_SECONDS, RETRY_SECONDS, long_replays, robustness_state, span_words
 from .portfolio import (Benchmark, Portfolio, Trade, downsample, iso, max_drawdown_pct, pct_change, sharpe_ratio,
                         versus_replay)
+from .spread import SpreadLog
 from .store import Store, StoreError, thin_snapshots
 from .strategies import CLASSIC, STRATEGIES, Strategy
 
@@ -128,6 +129,7 @@ class Engine:
         self._events: deque = deque(maxlen=MEMORY_EVENTS)
         self._pending_events: list[tuple[float, str, str]] = []  # written by the next save
         self._unsaved_trades: list[Trade] = []
+        self._spreads = SpreadLog()  # measured bid-ask half-spreads, kept across resets
         self._load_or_create_fund()
         for symbol in self.symbols:  # demo candles are regenerated, never cached beside real ones
             self._candles[symbol] = self.store.load_candles(symbol, CANDLE_MEMORY) if self.mode == "live" else []
@@ -155,6 +157,7 @@ class Engine:
         self._series = list(record.snapshots)
         self._events.extend(record.events)
         self._restore_prices(record.last_prices)
+        self._spreads = SpreadLog(record.spreads)
         self.strategies = [s for s in self._all_strategies if s.id in self.portfolio.sleeves]
         now = self._clock()
         if self.config.symbols != self.symbols:
@@ -449,6 +452,7 @@ class Engine:
             else:
                 prices[symbol] = quote.price
                 self._marked_at[symbol] = quote.t
+                self._spreads.add(symbol, quote.bid, quote.ask)
         self._restored -= set(prices)
         if prices:
             self._last_good_update = now
@@ -580,7 +584,7 @@ class Engine:
             self.store.save(inception=self.inception, symbols=self.symbols, portfolio=self.portfolio,
                             benchmark_entries=self.benchmark.entries, last_candles=self._last_candles,
                             new_trades=self._unsaved_trades, snapshot=snapshot, events=self._pending_events,
-                            mode=self.mode, last_prices=last_prices)
+                            mode=self.mode, last_prices=last_prices, spreads=self._spreads.to_dict(self.symbols))
         except Exception as exc:
             error = describe_error(exc)
             if self._save_error is None:
@@ -624,6 +628,7 @@ class Engine:
                 "fees_paid": round(portfolio.fees_paid(), 2),
                 "slippage_paid": round(portfolio.slippage_paid(), 2),
                 "split": portfolio.split(),
+                "spread": self._spreads.state(portfolio.slippage, self.symbols),
                 "realized_pnl": round(portfolio.realized(), 2),
                 "unrealized_pnl": round(portfolio.unrealized(), 2),
                 "max_drawdown_pct": round(max_drawdown_pct([start] + [p[1] for p in self._series]), 2),

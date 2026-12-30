@@ -11,7 +11,7 @@ import json
 import os
 import sqlite3
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Iterable
 from pathlib import Path
 
@@ -138,6 +138,7 @@ class FundRecord:
     events: list[tuple[float, str, str]]
     mode: str | None  # "live" or "demo"; None for funds saved before the mode was recorded
     last_prices: dict[str, tuple[float, float]]  # symbol -> (price, time) the fund was last marked at
+    spreads: dict[str, list[float]] = field(default_factory=dict)  # symbol -> recent half-spreads, in percent
 
 
 def thin_snapshots(points: list[tuple[float, float, float]], now: float) -> list[tuple[float, float, float]]:
@@ -221,13 +222,15 @@ class Store:
             events=events,
             mode=meta.get("mode"),
             last_prices={symbol: (price, t) for symbol, (price, t) in meta.get("last_prices", {}).items()},
+            spreads=meta.get("spreads", {}),
         )
 
     def save(self, *, inception: float, symbols: list[str], portfolio: Portfolio,
              benchmark_entries: dict[str, float], last_candles: dict[tuple[str, str], int],
              new_trades: Iterable[Trade] = (), snapshot: tuple[float, float, float] | None = None,
              events: Iterable[tuple[float, str, str]] = (), mode: str | None = None,
-             last_prices: dict[str, tuple[float, float]] | None = None) -> None:
+             last_prices: dict[str, tuple[float, float]] | None = None,
+             spreads: dict[str, list[float]] | None = None) -> None:
         """Write one tick's changes in a single transaction."""
         meta = {
             "version": __version__, "schema_version": SCHEMA_VERSION, "inception": inception,
@@ -237,6 +240,8 @@ class Store:
         }
         if mode:
             meta["mode"] = mode
+        if spreads is not None:
+            meta["spreads"] = spreads
         with self._connect() as conn:
             conn.executemany("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)",
                              [(key, json.dumps(value)) for key, value in meta.items()])

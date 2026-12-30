@@ -39,6 +39,7 @@ class FakeFeed:
         self.quote_age = 0.0  # seconds: how old the quotes are (a stale fallback page)
         self.quote_open: dict[str, float] = {}  # Kraken-style "o" per symbol
         self.reference_errors: dict[str, str] = {}
+        self.spread: dict[str, float] = {}  # bid-ask gap in dollars per symbol; none by default
 
     def add_candle(self, symbol, close):
         last = self.candles_by_symbol[symbol][-1]
@@ -55,8 +56,9 @@ class FakeFeed:
             if symbol in self.failing:
                 errors[symbol] = "Kraken: timed out"
             else:
-                quotes[symbol] = Quote(self.candles_by_symbol[symbol][-1].c, self.quote_open.get(symbol),
-                                       self.now() - self.quote_age)
+                price, gap = self.candles_by_symbol[symbol][-1].c, self.spread.get(symbol)
+                bid, ask = (price - gap / 2, price + gap / 2) if gap is not None else (None, None)
+                quotes[symbol] = Quote(price, self.quote_open.get(symbol), self.now() - self.quote_age, bid, ask)
         return quotes, errors
 
     def candles(self, symbol):

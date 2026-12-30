@@ -622,10 +622,26 @@ function renderLive() {
     fact("Fees paid", esc(money(a.fees_paid))),
     a.split ? fact("Came from", delta(a.split.price_moves, money(a.split.price_moves, { sign: true })) + " prices, " + esc(money(a.split.fees + a.split.slippage, { sign: true })) + " costs",
       "Price moves, then fees plus slippage. Slippage is how much worse each fill was than the quoted price.") : "",
+    spreadFact(a.spread),
     fact("Worst fall", esc(signedPct(a.max_drawdown_pct)), "The biggest drop from a high to a later low"),
     vsReplayFact(d.strategies || []),
     fact("Started", esc(a.inception ? fullTime(a.inception) : "\u2013")),
   ].join(""));
+}
+
+/** The bid-ask gap measured on each price check, against the slippage charged on every fill. */
+const sigPct = (v) => new Intl.NumberFormat("en-US", { maximumSignificantDigits: 2 }).format(v) + "%";
+function spreadFact(sp) {
+  if (!sp || !sp.markets || !sp.markets.length) return "";
+  const worst = sp.markets.find((m) => m.symbol === sp.worst);
+  const title = "Half the gap between the best bid and ask on Kraken, which a trade crossing it pays. The median of the newest price checks (up to " + (sp.keep || 500) + "), for the market where it is widest, against the slippage charged on every fill. It is the quoted gap at check times only, not how deep the market is.";
+  const wrap = (value) => "<div title=\"" + esc(title) + "\"><dt>Bid-ask gap</dt><dd>" + value + "</dd></div>";
+  if (sp.verdict === "too_early" || !worst) {
+    const fewest = Math.min(...sp.markets.map((m) => m.checks));
+    return wrap("Measuring (" + esc(String(fewest)) + " of " + esc(String(sp.min_checks || 3)) + " checks)");
+  }
+  const text = esc(sigPct(worst.median_pct)) + (sp.verdict === "covered" ? " vs " : " vs only ") + esc(sigPct(sp.charged_pct)) + " charged";
+  return wrap(sp.verdict === "covered" ? text : '<span class="warn">' + text + "</span>");
 }
 
 /** One line on whether each robot trades live the way its replay said it would. */
