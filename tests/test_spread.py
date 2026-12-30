@@ -154,8 +154,12 @@ class EngineSpreadTests(unittest.TestCase):
         engine = self.engine()
         engine.tick()
         engine.stop()
-        with sqlite3.connect(self.config.db_path) as conn:
-            conn.execute("DELETE FROM meta WHERE key = 'spreads'")
+        conn = sqlite3.connect(self.config.db_path)
+        try:
+            with conn:
+                conn.execute("DELETE FROM meta WHERE key = 'spreads'")
+        finally:
+            conn.close()  # Windows can't delete the temp folder while a connection is open
         self.feed.spread = {"BTC": 0.02}
         again = self.engine()
         state = again.tick()["account"]["spread"]
