@@ -318,8 +318,16 @@ def no_terminal() -> bool:
     """True when neither input nor output is a terminal, as for an AI agent or a script: a server would hang it."""
     def tty(stream) -> bool:
         try:
-            return bool(stream and stream.isatty())
-        except (AttributeError, ValueError):
+            if not (stream and stream.isatty()):
+                return False
+            if os.name == "nt":  # Windows calls the NUL device a terminal too; only a console answers this
+                import ctypes
+                import msvcrt
+                mode = ctypes.c_uint32()
+                handle = msvcrt.get_osfhandle(stream.fileno())
+                return bool(ctypes.windll.kernel32.GetConsoleMode(ctypes.c_void_p(handle), ctypes.byref(mode)))
+            return True
+        except (AttributeError, ValueError, OSError):
             return False
     return not tty(sys.stdin) and not tty(sys.stdout)
 
