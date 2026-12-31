@@ -20,6 +20,7 @@ from __future__ import annotations
 import contextlib
 import difflib
 import json
+import math
 import os
 import sys
 import tempfile
@@ -41,7 +42,7 @@ TRIES_VERSION = 2
 WINDOW_DAYS = 90  # a try counts while its prices are mostly today's replay (it covers about 1.5 years)
 MAX_ENTRIES = 5000  # per robot; the oldest tries go first
 LOCK_WAIT = 5.0
-LOCK_STALE = 30.0
+COMPARABLE_DAYS = 3  # "Best of N" compares only with tries on the same markets and nearly the same prices
 LIVE_SOURCE = "Kraken daily candles, with Coinbase and Binance as backups"
 DEMO_SOURCE = "made-up demo prices (synthetic, for trying the tool only)"
 
@@ -60,61 +61,61 @@ class TryLog:
 
     @contextlib.contextmanager
     def _locked(self):
-        """One writer at a time across processes (two agents, or an agent beside the dashboard)."""
+        """One writer at a time across processes (two agents, or an agent beside the dashboard).
+
+        An operating-system lock on an open file: it is let go by itself if a run is killed, so
+        there is no stale lock to clear. If the lock can't be had within LOCK_WAIT seconds, or the
+        lock file can't be opened, it goes on without it: a rare lost try beats a stuck answer."""
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        lock = self.path.with_name(TRIES_FILE + ".lock")
-        held = False
-        deadline = time.monotonic() + LOCK_WAIT
-        while not held:
-            try:
-                os.close(os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
-                held = True
-            except FileExistsError:
-                try:
-                    if time.time() - lock.stat().st_mtime > LOCK_STALE:
-                        lock.unlink()  # left behind by a run that was killed
-                        continue
-                except OSError:
-                    continue
-                if time.monotonic() > deadline:
-                    break  # go on without it: a lost try is rarer than a stuck answer
-                time.sleep(0.05)
         try:
+            handle = open(self.path.with_name(TRIES_FILE + ".lock"), "a+b")
+        except OSError:
+            yield
+            return
+        held = False
+        try:
+            deadline = time.monotonic() + LOCK_WAIT
+            while True:
+                try:
+                    _lock_file(handle)
+                    held = True
+                    break
+                except OSError:
+                    if time.monotonic() > deadline:
+                        break
+                    time.sleep(0.05)
             yield
         finally:
             if held:
                 try:
-                    lock.unlink()
+                    _unlock_file(handle)
                 except OSError:
                     pass
+            handle.close()
 
-    def _load(self) -> tuple[dict, str | None]:
-        """The saved tries and, if the file could not be used, why (it is kept as tries.json.bad).
-        Raises OSError when the file exists but can't be read at all."""
+    def _load(self) -> tuple[dict, int | None, bool]:
+        """The saved tries, when the count last started again (a newest-candle time, or None), and
+        whether the file was damaged. Raises OSError when the file exists but can't be read at all."""
         try:
-            text = self.path.read_text(encoding="utf-8")
+            raw = self.path.read_bytes()
         except FileNotFoundError:
-            return {}, None
+            return {}, None, False
         try:
-            data = json.loads(text)
+            data = json.loads(raw.decode("utf-8"))
             robots = data["robots"] if data.get("version") == TRIES_VERSION else None
             if not isinstance(robots, dict) or not all(isinstance(v, dict) for v in robots.values()):
-                raise ValueError("not a count of tries this version can read")
-            return robots, None
-        except (ValueError, TypeError, KeyError, AttributeError) as exc:
-            kept = self.path.with_name(TRIES_FILE + ".bad")
-            try:
-                os.replace(self.path, kept)
-            except OSError:
-                pass
-            return {}, (f"The count of tries in {self.path} couldn't be read ({exc}), so it started again; "
-                        f"the old file is kept as {kept.name}.")
+                raise ValueError("not a count of tries")
+            restarted = _number(data.get("restarted_at"))
+            return robots, None if restarted is None else int(restarted), False
+        except (ValueError, TypeError, KeyError, AttributeError, UnicodeDecodeError):
+            return {}, None, True
 
-    def _save(self, robots: dict) -> None:
+    def _save(self, robots: dict, restarted_at: int | None) -> None:
         fd, tmp = tempfile.mkstemp(prefix=".tries-", dir=self.path.parent)
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as out:
-                json.dump({"version": TRIES_VERSION, "robots": robots}, out, separators=(",", ":"))
+                json.dump({"version": TRIES_VERSION, "restarted_at": restarted_at, "robots": robots}, out,
+                          separators=(",", ":"))
             os.replace(tmp, self.path)
         except BaseException:
             try:
@@ -131,39 +132,88 @@ class TryLog:
         """``count_tries`` with every earlier try still in the window, then this one saved too.
 
         ``symbols`` are the markets asked for, not only those that answered, so an outage does not
-        start a new count. Sets ``result["count_warning"]`` when the count could not be read or kept.
+        start a new count. Sets ``result["count_warning"]`` when the count could not be read or kept,
+        and on every answer while a count that had to start again is still in the window.
         Raises OSError only when the file exists but can't be read."""
         robot = result["robot"]
-        since = newest - WINDOW_DAYS * DAY
-        warning = None
+        # the window ends at the newest candle, but never later than today, so one run with a wrong
+        # or far-ahead candle time can't push every other try out of the count
+        since = min(newest, int(time.time()) + DAY) - WINDOW_DAYS * DAY
+        warnings = []
         with self._locked():
-            robots, warning = self._load()
+            robots, restarted_at, damaged = self._load()
+            if damaged:
+                restarted_at = newest
             entries = robots.get(robot, {})
             mine = self.entry_key(symbols, result["settings"])
-            tried = {}
+            kept, tried = {}, {}
             for text, value in entries.items():
-                try:
-                    seen, ret = int(value[0]), float(value[1])
-                except (TypeError, ValueError, IndexError):
+                entry = _entry(value)
+                if entry is None or text == mine or entry[0] < since:
                     continue
-                if text != mine and seen >= since:
-                    tried[("earlier", text)] = ret
+                kept[text] = [entry[0], entry[1]]
+                try:
+                    same_markets = json.loads(text)[0] == sorted(symbols)
+                except (ValueError, TypeError, IndexError, KeyError):
+                    same_markets = False
+                # only a try on these markets and nearly these prices can be "better" than this one
+                comparable = same_markets and abs(entry[0] - newest) <= COMPARABLE_DAYS * DAY
+                tried[("earlier", text)] = entry[1] if comparable else float("-inf")
             count_tries(result, tried)
-            entries = {text: value for text, value in entries.items()
-                       if text != mine and isinstance(value, list) and value and isinstance(value[0], (int, float))
-                       and value[0] >= since}
-            entries[mine] = [newest, result["periods"][0]["yours"]["return_pct"]]
-            if len(entries) > MAX_ENTRIES:
-                entries = dict(sorted(entries.items(), key=lambda item: item[1][0])[-MAX_ENTRIES:])
-            robots[robot] = entries
+            kept[mine] = [newest, result["periods"][0]["yours"]["return_pct"]]
+            if len(kept) > MAX_ENTRIES:
+                kept = dict(sorted(kept.items(), key=lambda item: item[1][0])[-MAX_ENTRIES:])
+            robots[robot] = kept
+            if restarted_at is not None and restarted_at < since:
+                restarted_at = None  # the restart has left the window: every try in it is counted again
             try:
-                self._save(robots)
+                if damaged:  # keep the damaged file until the new one is written
+                    os.replace(self.path, self.path.with_name(TRIES_FILE + ".bad"))
+                self._save(robots, restarted_at)
             except OSError as exc:
-                warning = (f"This try could not be added to the count in {self.path} ({exc}), so the next run "
-                           "will count one try too few.")
-        if warning:
-            result["count_warning"] = warning
+                warnings.append(f"This try could not be added to the count in {self.path} ({exc}), so the "
+                                "next run will count one try too few.")
+        if restarted_at is not None:
+            warnings.insert(0, f"The count of tries in {self.path} could not be read on "
+                               f"{iso_day(restarted_at)} and started again then (the old file is "
+                               f"{TRIES_FILE}.bad), so tries before that are missing from the count.")
+        if warnings:
+            result["count_warning"] = " ".join(warnings)
         return result
+
+
+def _number(value) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        return None
+    return float(value)
+
+
+def _entry(value) -> tuple[int, float] | None:
+    """A stored try as (newest candle time, return), or None for anything else."""
+    if not isinstance(value, list) or len(value) < 2:
+        return None
+    seen, ret = _number(value[0]), _number(value[1])
+    return None if seen is None or ret is None else (int(seen), ret)
+
+
+if os.name == "nt":
+    import msvcrt
+
+    def _lock_file(handle) -> None:
+        handle.seek(0)
+        msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+
+    def _unlock_file(handle) -> None:
+        handle.seek(0)
+        msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+else:
+    import fcntl
+
+    def _lock_file(handle) -> None:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+    def _unlock_file(handle) -> None:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
 
 
 def parse_set_options(pairs: list[str]) -> dict[str, str]:
@@ -212,9 +262,9 @@ def bar_words(result: dict, met: bool) -> str:
 
 def next_step(result: dict, met: bool, robot_id: str) -> str:
     if met:
-        return ("The fair test is prices nobody has seen yet. The paper fund (python fund.py --serve) trades only "
-                f"the usual {robot_id} settings for now, so these settings can't be paper traded here yet; "
-                "note them and run --try again on next month's prices.")
+        return ("The fair test is prices nobody has seen yet, and --try can't give that: next month's replay is "
+                "still mostly these prices. The paper fund (python fund.py --serve) trades live, but only the usual "
+                f"{robot_id} settings for now, so these settings can't be paper traded here yet.")
     return ("Each new setting tried on these prices is counted, so trying many more makes the best one "
             "less convincing, not more. Changing the idea, not the numbers, is the better next step.")
 

@@ -68,6 +68,7 @@ def parse_settings(robot_id: str, raw: dict[str, str]) -> dict:
             raise LabError(f"{label}: {text!r} is not a number") from None
         if not math.isfinite(value):
             raise LabError(f"{label}: {text!r} is not a number")
+        value += 0.0  # -0 is 0, so it is the same try
         if kind is int:
             if value != int(value):
                 raise LabError(f"{label}: use a whole number, not {text}")

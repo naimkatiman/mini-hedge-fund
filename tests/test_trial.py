@@ -90,7 +90,8 @@ class TryTest(unittest.TestCase):
         _, answer = self.run_json(sets=["fast=12"], feed=tomorrow)
         self.assertEqual(answer["tries_on_these_prices"], 4)
         far = DemoFeed(seed=42, clock=lambda: NOW + 200 * 86_400)
-        _, answer = self.run_json(sets=["fast=12"], feed=far)
+        with mock.patch("hedgefund.trial.time.time", return_value=NOW + 200 * 86_400):
+            _, answer = self.run_json(sets=["fast=12"], feed=far)
         self.assertEqual(answer["tries_on_these_prices"], 1)  # tries on prices long gone stop counting
 
     def test_an_outage_counts_with_the_markets_asked_for(self):
@@ -135,6 +136,40 @@ class TryTest(unittest.TestCase):
         self.assertIn("Kraken", answer["error"])
         self.assertIn("--doctor", answer["fix"])
         self.assertNotIn("verdict", answer)
+
+    def test_junk_in_the_count_never_crashes_or_hangs(self):
+        folder = Path(self.tmp.name)
+        for junk in (b"\xff\xfe not utf-8", b'{"version":2,"robots":{"trend1d":{"a":{},"b":[Infinity,1],"c":[1]}}}',
+                     b'{"version":2,"robots":[]}', b"[]"):
+            (folder / TRIES_FILE).write_bytes(junk)
+            code, answer = self.run_json(sets=["fast=12"])
+            self.assertIn(code, (0, 3), junk)
+        (folder / (TRIES_FILE + ".lock")).unlink()
+        (folder / (TRIES_FILE + ".lock")).mkdir()  # a lock that can't be opened: go on without it
+        code, answer = self.run_json(sets=["fast=13"])
+        self.assertIn(code, (0, 3))
+
+    def test_a_restart_is_reported_on_every_answer_while_it_matters(self):
+        self.run_json(sets=["fast=5"])
+        (Path(self.tmp.name) / TRIES_FILE).write_text("{not json", encoding="utf-8")
+        for fast in (8, 12):
+            _, answer = self.run_json(sets=[f"fast={fast}"])
+            self.assertTrue(any("started again" in warning for warning in answer["warnings"]), fast)
+        self.assertEqual(answer["tries_on_these_prices"], 2)
+
+    def test_a_far_ahead_candle_does_not_wipe_the_count(self):
+        for fast in (5, 8):
+            self.run_json(sets=[f"fast={fast}"])
+        ahead = DemoFeed(seed=42, clock=lambda: NOW + 400 * 86_400)
+        with mock.patch("hedgefund.trial.time.time", return_value=NOW):
+            self.run_json(sets=["fast=12"], feed=ahead)
+            _, answer = self.run_json(sets=["fast=15"])
+        self.assertEqual(answer["tries_on_these_prices"], 4)
+
+    def test_minus_zero_is_the_same_try_as_zero(self):
+        self.run_json(sets=["vol_target=0"])
+        _, answer = self.run_json(sets=["vol_target=-0"])
+        self.assertEqual(answer["tries_on_these_prices"], 1)
 
     def test_a_failed_save_keeps_the_count_and_says_so(self):
         for fast in (5, 8):
