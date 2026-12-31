@@ -181,8 +181,9 @@ function renderBanners() {
   const out = [];
   const add = (cls, title, body) => out.push('<div class="banner ' + cls + '">' + '<svg viewBox="0 0 20 20" aria-hidden="true">' + BANNER_SVG[cls] + '</svg>' + "<div><strong>" + esc(title) + "</strong> " + esc(body) + "</div></div>");
   if (STATIC && d && d.account) {
-    add("info", "A public track record.", "This paper fund has traded on its own since " +
-      new Date(toMs(d.account.inception)).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) +
+    const since = new Date(toMs(d.account.inception)).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+    if (d.mode === "demo") add("info", "A saved demo.", "Made-up prices, saved on " + since + ", and nothing here updates. Paper money only: nothing here is advice. Run your own copy on real prices with one command.");
+    else add("info", "A public track record.", "This paper fund has traded on its own since " + since +
       ", updated every hour. Paper money only: nothing here is advice. Run your own copy with one command.");
   }
   if (ui.conn === "offline") add("err", STATIC ? "Can't load the track record." : "Can't reach the fund.", STATIC ? "Retrying in 5 minutes." : "Retrying every 10 seconds.");
