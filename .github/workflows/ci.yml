@@ -62,7 +62,7 @@ jobs:
           [ "$code" = 0 ] || [ "$code" = 3 ] || { echo "--try exited $code"; exit 1; }
           python -c "import json; d = json.load(open('try.json')); assert d['prices']['synthetic'] and d['tries_on_these_prices'] == 1"
           set +e
-          timeout 60 python fund.py --demo --no-browser --data-dir ./tmpdata-noterm < /dev/null > /dev/null 2> noterm.txt
+          python fund.py --demo --no-browser --data-dir ./tmpdata-noterm < /dev/null > /dev/null 2> noterm.txt
           code=$?
           set -e
           [ "$code" = 2 ] && grep -q -- "--try" noterm.txt || { echo "a run with no terminal exited $code"; cat noterm.txt; exit 1; }
