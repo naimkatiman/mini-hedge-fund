@@ -306,6 +306,24 @@ def run_live(config: Config, engine: Engine, lock: FundLock) -> int:
     return 0
 
 
+NO_TERMINAL_HELP = (
+    "Mini Hedge Fund's dashboard runs until it is stopped, and no terminal is attached, so it did not start.\n"
+    "For one answer that ends by itself, test a rule: python fund.py --try trend1d --set fast=10 --set slow=30 --json\n"
+    "  (exit 0: it met the bar, 3: it did not; every try on the same prices is counted)\n"
+    "Other one-shot commands: --once, --long-replay, --doctor. To start the dashboard anyway, add --serve."
+)
+
+
+def no_terminal() -> bool:
+    """True when neither input nor output is a terminal, as for an AI agent or a script: a server would hang it."""
+    def tty(stream) -> bool:
+        try:
+            return bool(stream and stream.isatty())
+        except (AttributeError, ValueError):
+            return False
+    return not tty(sys.stdin) and not tty(sys.stdout)
+
+
 OFFLINE_HINT = ("No price came through, so nothing traded. Run python fund.py --doctor to see what to fix, "
                 "or python fund.py --demo to try it now on made-up prices.")
 
@@ -498,6 +516,10 @@ def main(argv=None, prog: str = "mini-hedge-fund") -> int:
         return run_approve(config)
     if config.verify is not None:  # reads files only: no lock, no prices
         return run_verify(config)
+    if config.try_robot:  # reads prices only: no fund, no lock, no server
+        from .trial import run_try
+        feed = DemoFeed(seed=config.seed) if config.demo else MarketFeed(twelve_data_key=config.twelve_data_key)
+        return run_try(config, feed, config.try_robot, config.try_settings, config.json)
     if config.long_replay:  # reads prices only: no fund, no lock, no server
         feed = DemoFeed(seed=config.seed) if config.demo else MarketFeed(twelve_data_key=config.twelve_data_key)
         return run_long_replay(config, feed)
@@ -519,6 +541,12 @@ def main(argv=None, prog: str = "mini-hedge-fund") -> int:
             return 1
         if config.export_dir:
             return run_export(config, engine)
-        return run_once(config, engine) if config.once else run_live(config, engine, lock)
+        if config.once:
+            return run_once(config, engine)
+        if not config.serve and no_terminal():
+            engine.stop()
+            print(NO_TERMINAL_HELP, file=sys.stderr)
+            return 2
+        return run_live(config, engine, lock)
     finally:
         lock.release()

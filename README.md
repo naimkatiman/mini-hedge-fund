@@ -36,6 +36,29 @@ about 14% at worst. In rising markets they have made less than holding.</sub>
 
 ![Mini Hedge Fund dashboard](docs/screenshot.png)
 
+## Test one rule, then stop (for scripts and AI agents)
+
+```
+python fund.py --try trend1d --set fast=10 --set slow=30 --json
+```
+
+One answer, no server, no browser, no questions, done in seconds. It replays the rule on daily Bitcoin,
+Ether, Solana and gold prices with fees and slippage, against buying and holding, over the whole
+replay and each half. Every setting tried on the same prices is counted (in `data/tries.json`, shared
+with the dashboard's lab), so trying 20 settings and keeping the best one is judged as 20 tries, not one.
+
+- **Exit 0:** it met the bar: it beat holding over the whole replay and in both halves, and a rule with no
+  edge would do that well less than 5% of the time, counting every try. That is a reason to paper trade
+  it, not proof it will make money.
+- **Exit 3:** it did not meet the bar. **Exit 1:** no prices came through (it never switches to made-up
+  prices by itself; add `--demo` for those). **Exit 2:** a bad command, with the closest valid choice named.
+- **Settings:** `trend1d` takes `fast`, `slow`, `atr_stop`, `vol_target`; `breakout1d` takes `high_days`,
+  `low_days`, `vol_target`. Leave out `--set` to test the usual settings.
+- **Without downloading anything first** (needs [uv](https://docs.astral.sh/uv/)):
+  `uvx --from git+https://github.com/naimkatiman/mini-hedge-fund mini-hedge-fund --try trend1d --json`
+
+Paper money and past prices only: nothing here places an order or takes a broker or exchange key.
+
 ## Quick start (30 seconds)
 
 You need Python 3.10 or newer ([python.org/downloads](https://www.python.org/downloads/)).
@@ -380,6 +403,10 @@ is shown as stale and is never traded on.
 | `--notify-test` | off | Send one test trade alert to the Telegram chat or webhook you set up, then exit. |
 | `--card FILE` | off | With `--long-replay`: also save the result as a picture (SVG). |
 | `--long-replay` | off | Replay both strategies on 15-minute, hourly, 4-hour and daily candles, print the table and exit. Touches no fund. |
+| `--try ROBOT` | off | Test one daily rule (`trend1d` or `breakout1d`) against buying and holding, print the answer and exit. Counts every try on the same prices. Exit 0: met the bar, 3: did not, 1: no prices, 2: bad command. |
+| `--set NAME=VALUE` | | With `--try`: a setting to change, such as `--set fast=10`. Repeat for more. |
+| `--json` | off | With `--try`: print the answer as JSON. |
+| `--serve` | off | Start the dashboard even with no terminal attached. Without it, a run with no terminal (a script or an AI agent) that would only start the dashboard prints how to use `--try` and stops, rather than hang. The start files use it. |
 | `--once` | off | Do one price check, print a summary, and exit (handy for scheduled jobs: run it at least hourly so no candle is skipped). |
 | `--version` | | Print the version and exit. |
 

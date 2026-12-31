@@ -50,6 +50,10 @@ class Config:
     fee: float = TAKER_FEE
     slippage: float = SLIPPAGE
     seed: int = DEMO_SEED
+    try_robot: str | None = None  # --try ROBOT: test one daily rule, print the answer and exit
+    try_settings: list[str] = field(default_factory=list)  # --set name=value, with --try
+    json: bool = False  # --json: print the --try answer as JSON for programs and AI agents
+    serve: bool = False  # --serve: start the dashboard even with no terminal attached
 
     @property
     def db_path(self) -> Path:
@@ -108,6 +112,16 @@ def build_parser(prog: str | None = None) -> argparse.ArgumentParser:
                              "then exit; with no FILE, the one in the data folder, checked against the fund too")
     parser.add_argument("--notify-test", action="store_true",
                         help="send one test trade alert (Telegram or webhook, set by environment variables) and exit")
+    parser.add_argument("--try", dest="try_robot", default=None, metavar="ROBOT",
+                        help="test one daily rule (trend1d or breakout1d) against buying and holding, after fees, "
+                             "print the answer and exit. Change its settings with --set. Every try on the same "
+                             "prices is counted, so the luck figure stays honest. Exit 0: met the bar, 3: did not")
+    parser.add_argument("--set", dest="try_settings", action="append", default=[], metavar="NAME=VALUE",
+                        help="with --try: a setting to change, such as --set fast=10 (repeat for more)")
+    parser.add_argument("--json", action="store_true", help="with --try: print the answer as JSON")
+    parser.add_argument("--serve", action="store_true",
+                        help="start the dashboard even when no terminal is attached (otherwise a run with no "
+                             "terminal and nothing else to do prints how to use --try and stops)")
     parser.add_argument("--long-replay", action="store_true",
                         help="replay the strategies on 15m, 1h, 4h and daily candles, print a table and exit")
     return parser
@@ -146,6 +160,10 @@ def parse_args(argv: list[str] | None = None, env: dict[str, str] | None = None,
         parser.error("--budget only works with --hunt")
     if args.budget is not None and args.budget < 1:
         parser.error("--budget must be at least 1")
+    if args.try_settings and not args.try_robot:
+        parser.error("--set only works with --try, for example --try trend1d --set fast=10")
+    if args.json and not args.try_robot:
+        parser.error("--json only works with --try for now, for example --try trend1d --json")
     if args.card and not args.long_replay:
         parser.error("--card only works with --long-replay")
     capital = DEFAULT_CAPITAL if args.capital is None else args.capital
@@ -176,4 +194,8 @@ def parse_args(argv: list[str] | None = None, env: dict[str, str] | None = None,
         if args.verify is not None else None,
         verify_fund=args.verify == "",
         twelve_data_key=env.get("TWELVE_DATA_API_KEY", "").strip() or None,
+        try_robot=args.try_robot,
+        try_settings=list(args.try_settings),
+        json=args.json,
+        serve=args.serve,
     )
