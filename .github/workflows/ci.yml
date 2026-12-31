@@ -52,6 +52,17 @@ jobs:
       - name: Check-up in demo mode
         run: python fund.py --doctor --demo --data-dir ./tmpdata-doctor
 
+      - name: One-shot rule test, the way an AI agent runs it (no terminal, must exit by itself)
+        shell: bash
+        run: |
+          set +e
+          python fund.py --try trend1d --set fast=10 --set slow=30 --demo --json --data-dir ./tmpdata-try < /dev/null > try.json
+          code=$?
+          set -e
+          [ "$code" = 0 ] || [ "$code" = 3 ] || { echo "--try exited $code"; exit 1; }
+          python -c "import json; d = json.load(open('try.json')); assert d['prices']['synthetic'] and d['tries_on_these_prices'] == 1"
+          python -c "import subprocess, sys; r = subprocess.run([sys.executable, 'fund.py', '--demo', '--no-browser', '--data-dir', 'tmpdata-noterm'], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, timeout=60); assert r.returncode == 2 and '--try' in r.stderr, (r.returncode, r.stderr)"
+
       - name: Export a demo record and verify it
         run: |
           python fund.py --demo --export ./tmpsite --data-dir ./tmpdata-ledger --no-browser
@@ -81,6 +92,12 @@ jobs:
         run: python fund.py --once --no-browser --data-dir ./tmpdata-live
       - name: Long replay on real candles
         run: python fund.py --long-replay --card long-replay.svg
+      - name: One-shot rule test on real candles
+        run: |
+          set +e
+          python fund.py --try trend1d --set fast=10 --set slow=30 --data-dir ./tmpdata-live
+          code=$?
+          [ "$code" = 0 ] || [ "$code" = 3 ]
       - uses: actions/upload-artifact@v4
         with:
           name: long-replay-card

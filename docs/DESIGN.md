@@ -39,6 +39,7 @@ hedgefund/robustness.py      # long replays on 1h, 4h and 1d candles, and their 
 hedgefund/export.py          # --export DIR: the dashboard as static files (public track record)
 hedgefund/sharecard.py       # the long replays as a 1200x630 SVG (dashboard download, --export, --card)
 hedgefund/lab.py             # the strategy lab: a daily robot with other settings beside its usual ones (/api/lab)
+hedgefund/trial.py           # --try: the lab from the command line, one answer and exit; tries.json counts tries across runs
 hedgefund/doctor.py          # --doctor: plain-words check-up of Python, folder, port, clock and price sources
 hedgefund/ledger.py          # ledger.jsonl: one fingerprinted line per day; --verify names the first changed day
 hedgefund/hunt.py            # --hunt: proposer, tester, judge and paper trading for new rules; --approve
@@ -328,7 +329,10 @@ Top to bottom:
 6. **Strategies** (result, trades, closed-trade bars, Details) and **periods** (the long replays, saved as a picture).
    Under the periods, folded away, **Try your own settings** (the lab): the settings on the left; on the right the
    verdict, the count of tries with its luck figure, and yours, the usual settings and holding on one scale. Hidden on
-   a published record, which has no running fund to ask.
+   a published record, which has no running fund to ask. `--try` runs the same lab from the command line, and both
+   write the count to `tries.json` in the data folder: every try of a robot, on any markets, while its newest
+   daily candle is within 90 days of today's, so tries in separate runs (an AI agent looping through settings,
+   say), across midnight or on fewer markets are counted together. A lock file keeps two writers apart.
 7. **Live paper fund**: its own tinted band, leading with what can be concluded yet, then value, return and costs.
 8. **What the robots are waiting for**: each paper robot's own rule, closest first, with its level drawn from the
    price now (above it to the right, below it to the left). It follows the live fund because it is about the live

@@ -398,6 +398,7 @@ class Engine:
         Uses the daily candles the fund already holds; a fund on the 15-minute robots fetches them
         once an hour. Read-only: the paper fund is never touched."""
         from .lab import LabError, count_tries, parse_settings, run_lab
+        from .trial import TryLog
 
         settings = parse_settings(robot_id, raw_settings)
         now = self._clock()
@@ -421,11 +422,17 @@ class Engine:
             candles = cached[1]
         result = run_lab(candles, robot_id, settings, capital, fee, slippage, fund=strategies)
         newest = max((rows[-1].t for rows in candles.values() if rows), default=0)
-        with self._lock:
-            if self._lab_tries.get("day") != newest:  # new prices start a new count
-                self._lab_tries = {"day": newest}
-            tried = self._lab_tries.setdefault(robot_id, {})
-            return count_tries(result, tried)
+        with self._lock:  # one count with --try: tries.json in the data folder, so every way of trying adds up
+            try:
+                TryLog(self.config.data_dir).count(result, symbols, newest)
+            except OSError as exc:  # the file can't be read: count this session's tries, and say so
+                if self._lab_tries.get("day") != newest:
+                    self._lab_tries = {"day": newest}
+                count_tries(result, self._lab_tries.setdefault(robot_id, {}))
+                result["count_warning"] = f"Earlier tries could not be read ({exc}), so only this session's are counted."
+        if result.get("count_warning") and result.get("luck_text"):
+            result["luck_text"] += " " + result["count_warning"]
+        return result
 
     def _replay(self, strategies: list[Strategy], seconds: int) -> dict | None:
         candles = {symbol: list(self._candles_for(symbol, seconds)) for symbol in self.symbols}

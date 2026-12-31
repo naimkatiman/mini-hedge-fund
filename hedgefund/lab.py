@@ -8,6 +8,7 @@ were most likely fitted to those prices. The lab never touches the paper fund.
 from __future__ import annotations
 
 import copy
+import math
 
 from .backtest import run_backtest, settled_times
 from .luck import best_of, luck
@@ -62,9 +63,16 @@ def parse_settings(robot_id: str, raw: dict[str, str]) -> dict:
             raise LabError(f"{robot_id} has no setting called {key!r}")
         low, high, kind, label = LIMITS[robot_id][key]
         try:
-            value = kind(float(text)) if kind is int else float(text)
+            value = float(text)
         except (TypeError, ValueError):
             raise LabError(f"{label}: {text!r} is not a number") from None
+        if not math.isfinite(value):
+            raise LabError(f"{label}: {text!r} is not a number")
+        value += 0.0  # -0 is 0, so it is the same try
+        if kind is int:
+            if value != int(value):
+                raise LabError(f"{label}: use a whole number, not {text}")
+            value = int(value)
         if not low <= value <= high:
             raise LabError(f"{label}: use a value from {low:g} to {high:g}")
         settings[key] = value

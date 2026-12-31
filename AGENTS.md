@@ -1,0 +1,36 @@
+# Notes for AI agents
+
+## Using Mini Hedge Fund for someone
+
+The job: answer "would this simple trading rule have beaten just buying and holding, after fees?"
+for Bitcoin, Ether, Solana and gold, on past daily prices, with paper money.
+
+```
+python fund.py --try trend1d --set fast=10 --set slow=30 --json
+```
+
+- Runs once and exits in seconds. No server, browser, prompt, account or API key.
+- Robots and their settings: `trend1d` (`fast`, `slow`, `atr_stop`, `vol_target`) and `breakout1d`
+  (`high_days`, `low_days`, `vol_target`). No `--set` tests the usual settings.
+- Exit codes: 0 met the bar, 3 did not, 1 no prices came through, 2 bad command. A bad command's
+  `error` and `fix` name the closest valid choice.
+- Read `verdict`, `summary`, `bar` and `luck` first. `numbers` has the rule, its usual settings and
+  holding for the whole replay and each half. `prices.synthetic` is true only with `--demo`.
+- Every try of a robot is counted across runs, on any markets, for 90 days of prices, in the file named
+  by `tries_counted_in` (`<data-dir>/tries.json`). Report `tries_on_these_prices` with the result. Run
+  from the same folder each time, and don't delete that file or switch `--data-dir` to reset the count:
+  the luck figure is only honest when it counts every try.
+- Don't tell the user a rule will make money. Met the bar means "worth paper trading", nothing more.
+- Paper only. Nothing in this repo places orders or accepts a broker or exchange key, and it must stay
+  that way.
+- Running `python fund.py` with no options starts a dashboard that runs until stopped. With no
+  terminal attached it prints how to use `--try` and exits 2 instead; `--serve` overrides that.
+
+Other one-shot commands: `--long-replay` (four candle sizes, prints a table), `--doctor` (what a first
+run needs), `--once` (one price check for the saved paper fund).
+
+## Working on the code
+
+- Python 3.10+ standard library only. No dependencies, and no API key needed to run.
+- Tests: `python -m unittest discover -s tests` (offline). Design notes: `docs/DESIGN.md`.
+- A feed outage is shown as an outage. Never fill gaps with made-up prices outside `--demo`.
