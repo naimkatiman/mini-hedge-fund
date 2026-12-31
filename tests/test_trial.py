@@ -205,6 +205,20 @@ class CommandLineTest(unittest.TestCase):
                 cli.main(argv)
             self.assertEqual(caught.exception.code, 2)
 
+    def test_a_bad_option_with_json_answers_in_json_and_names_the_closest(self):
+        for argv, expected in ((["--try", "trend1d", "--sett", "fast=10", "--json"], "did you mean --set?"),
+                               (["--try", "trend1d", "--symbols", "DOGE", "--json"], "DOGE")):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()), \
+                    self.assertRaises(SystemExit) as caught:
+                cli.main(argv)
+            self.assertEqual(caught.exception.code, 2)
+            self.assertIn(expected, json.loads(out.getvalue())["error"])
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), self.assertRaises(SystemExit):
+            cli.main(["--onse"])
+        self.assertIn("did you mean --once?", err.getvalue())
+
     def test_no_terminal_prints_how_to_try_instead_of_hanging(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(cli, "no_terminal", return_value=True):
             err = io.StringIO()

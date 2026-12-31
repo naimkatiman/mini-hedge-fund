@@ -28,7 +28,7 @@ Settings:
 - `breakout1d`: `high_days` 5 to 250, `low_days` 5 to 250, `vol_target` as above.
 - Leave out `--set` to test the usual settings. Add `--symbols BTC` (or `ETH`, `SOL`, `GOLD`, comma-separated) for fewer markets.
 
-Exit 0 means the rule met the bar and 3 means it did not; both are answers, not crashes. Exit 1 means no prices came through, or the count of tries can't be kept: read `error` and `fix`, and offer `--demo` (made-up prices, for trying the tool) only when no prices came through. Exit 2 means a bad command: a wrong robot or setting gets `error` and `fix` naming the closest valid choice; a wrong option prints its reason on stderr. Fix it and run again.
+Exit 0 means the rule met the bar and 3 means it did not; both are answers, not crashes. Exit 1 means no prices came through, or the count of tries can't be kept: read `error` and `fix`, and offer `--demo` (made-up prices, for trying the tool) only when no prices came through. Exit 2 means a bad command: `error` and `fix` name the closest valid choice. Fix it and run again.
 
 ## 2. Read the result
 

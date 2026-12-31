@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import argparse
+import difflib
+import json
 import os
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -76,8 +79,32 @@ def parse_symbols(text: str) -> list[str]:
     return symbols
 
 
+class Parser(argparse.ArgumentParser):
+    """argparse, with the closest option named for a typo, and the error as JSON when --json was asked for.
+
+    An AI agent that passes --json reads stdout, so a bad command answers there too (exit 2 as before)."""
+
+    wants_json = False
+
+    def error(self, message: str):
+        if message.startswith("unrecognized arguments:"):
+            options = [opt for action in self._actions for opt in action.option_strings if opt.startswith("--")]
+            for word in message.split(":", 1)[1].split():
+                close = difflib.get_close_matches(word.split("=")[0], options, n=1)
+                if close:
+                    message += f" (did you mean {close[0]}?)"
+                    break
+        if self.wants_json:
+            run = f"python {self.prog}" if self.prog.endswith(".py") else self.prog
+            print(json.dumps({"tool": self.prog, "error": message[:1].upper() + message[1:],
+                              "fix": f"Run {run} --help to see every option. Example: --try trend1d --set fast=10 --json",
+                              "paper_only": True}, indent=2))
+            self.exit(2)
+        super().error(message)
+
+
 def build_parser(prog: str | None = None) -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
+    parser = Parser(
         prog=prog,
         description="Paper-trade simple strategies on live prices and compare them to buy-and-hold.",
     )
@@ -133,6 +160,7 @@ def parse_args(argv: list[str] | None = None, env: dict[str, str] | None = None,
     """Build a Config from argv and env. Explicit options beat env vars, which beat defaults."""
     env = os.environ if env is None else env
     parser = build_parser(prog)
+    parser.wants_json = "--json" in (sys.argv[1:] if argv is None else argv)
     args = parser.parse_args(argv)
 
     def pick(option, env_name, convert, default):
