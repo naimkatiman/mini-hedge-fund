@@ -26,8 +26,9 @@ python fund.py --try trend1d --set fast=10 --set slow=30 --json
 - Running `python fund.py` with no options starts a dashboard that runs until stopped. With no
   terminal attached it prints how to use `--try` and exits 2 instead; `--serve` overrides that.
 
-Other one-shot commands: `--long-replay` (four candle sizes, prints a table), `--doctor` (what a first
-run needs), `--once` (one price check for the saved paper fund).
+Other one-shot commands: `--long-replay` (the usual rules on four candle sizes against holding),
+`--doctor` (what a first run needs, and the fix for each problem), both with `--json`, and `--once`
+(one price check for the saved paper fund). `--doctor` exits 1 when something needs fixing.
 
 ## Working on the code
 

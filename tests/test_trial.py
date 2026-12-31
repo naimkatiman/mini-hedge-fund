@@ -190,8 +190,17 @@ class CommandLineTest(unittest.TestCase):
             self.assertEqual(json.loads(out.getvalue())["rule"]["robot"], "breakout1d")
             self.assertFalse((Path(tmp) / "fund.db").exists())  # the paper fund is never touched
 
-    def test_set_and_json_need_try(self):
-        for argv in (["--set", "fast=10"], ["--json"]):
+    def test_long_replay_json(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = cli.main(["--long-replay", "--demo", "--json", "--symbols", "BTC"])
+        answer = json.loads(out.getvalue())
+        self.assertEqual(code, 0)
+        self.assertTrue(answer["prices"]["synthetic"])
+        self.assertTrue(answer["periods"] and all("holding_return_pct" in p for p in answer["periods"]))
+
+    def test_set_and_json_need_a_command_that_answers_once(self):
+        for argv in (["--set", "fast=10"], ["--json"], ["--once", "--json"]):
             with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as caught:
                 cli.main(argv)
             self.assertEqual(caught.exception.code, 2)

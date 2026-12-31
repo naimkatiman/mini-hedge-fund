@@ -52,6 +52,18 @@ class DoctorTest(unittest.TestCase):
         self.assertIn("--reset", text)
         self.assertNotIn("fund.db-wal", [p.name for p in created])  # read-only: the check-up wrote nothing to the fund
 
+    def test_json_answer_for_programs(self):
+        import json
+        lines = []
+        with tempfile.TemporaryDirectory() as tmp:
+            config = Config(data_dir=Path(tmp) / "data", port=0, open_browser=False)
+            code = run_doctor(config, fetch=fake_fetch(down=("kraken", "coinbase", "binance", "swissquote")),
+                              out=lines.append, as_json=True)
+        answer = json.loads("\n".join(lines))
+        self.assertEqual((code, answer["verdict"]), (1, "needs_fixing"))
+        failed = [check for check in answer["checks"] if check["status"] == "fail"]
+        self.assertTrue(failed and all(check["fix"] for check in failed))
+
     def test_all_good(self):
         code, text, created = self.run_it()
         self.assertEqual(code, 0)
