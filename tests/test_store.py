@@ -82,6 +82,14 @@ class StoreTest(unittest.TestCase):
         with self.assertRaises(StoreError):
             Store(self.path)
 
+    def test_a_damaged_file_says_how_to_start_again(self):
+        """Regression: a damaged fund.db ended the run with a raw sqlite3 traceback."""
+        self.path.write_bytes(b"not a database " * 200)
+        with self.assertRaises(StoreError) as caught:
+            Store(self.path)
+        self.assertIn("--reset", str(caught.exception))
+        self.assertIn(str(self.path), str(caught.exception))
+
     def test_delete_files(self):
         self.save_example_fund()
         self.assertTrue(Store.delete_files(self.path))

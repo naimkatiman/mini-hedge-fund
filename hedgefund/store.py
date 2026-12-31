@@ -156,6 +156,12 @@ def thin_snapshots(points: list[tuple[float, float, float]], now: float) -> list
     return kept
 
 
+def _damaged(exc: Exception) -> bool:
+    """A file SQLite can't read as a database, as opposed to a busy or locked one."""
+    text = str(exc).lower()
+    return "not a database" in text or "malformed" in text or "file is encrypted" in text
+
+
 class Store:
     def __init__(self, path: str | Path):
         self.path = Path(path)
@@ -172,10 +178,15 @@ class Store:
     def _connect(self):
         """One connection per operation, committed as a single transaction."""
         conn = sqlite3.connect(self.path, timeout=10)
-        conn.execute("PRAGMA synchronous=NORMAL")  # with WAL: durable enough, far fewer disk syncs
         try:
+            conn.execute("PRAGMA synchronous=NORMAL")  # with WAL: durable enough, far fewer disk syncs
             with conn:
                 yield conn
+        except sqlite3.DatabaseError as exc:
+            if not _damaged(exc):
+                raise
+            raise StoreError(f"{self.path} is damaged or is not a Mini Hedge Fund save file ({exc}). "
+                             "Start a new fund with --reset (it asks first), or use another --data-dir.") from exc
         finally:
             conn.close()
 

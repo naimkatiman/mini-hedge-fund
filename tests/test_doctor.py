@@ -34,13 +34,23 @@ def fake_fetch(down=(), clock_offset=0.0):
 
 
 class DoctorTest(unittest.TestCase):
-    def run_it(self, **fetch_args):
+    def run_it(self, saved=None, **fetch_args):
         lines = []
         with tempfile.TemporaryDirectory() as tmp:
             config = Config(data_dir=Path(tmp) / "data", port=0, open_browser=False)
+            if saved is not None:
+                config.data_dir.mkdir(parents=True)
+                (config.data_dir / "fund.db").write_bytes(saved)
             code = run_doctor(config, fetch=fake_fetch(**fetch_args), out=lines.append)
             created = list((Path(tmp) / "data").iterdir())
         return code, "\n".join(lines), created
+
+    def test_a_damaged_saved_fund_is_a_problem_with_a_fix(self):
+        code, text, created = self.run_it(saved=b"not a database " * 200)
+        self.assertEqual(code, 1)
+        self.assertIn("the saved fund can't be read", text)
+        self.assertIn("--reset", text)
+        self.assertNotIn("fund.db-wal", [p.name for p in created])  # read-only: the check-up wrote nothing to the fund
 
     def test_all_good(self):
         code, text, created = self.run_it()

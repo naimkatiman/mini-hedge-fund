@@ -8,6 +8,7 @@ and no fund is created. Exit code 0 means every market has at least one working 
 from __future__ import annotations
 
 import socket
+import sqlite3
 import sys
 import tempfile
 import time
@@ -76,8 +77,30 @@ def check_lock(report: Report, data_dir: Path) -> None:
     except OSError:
         return  # the folder check has already said what is wrong
     lock.release()
-    saved = (data_dir / "fund.db").exists()
-    report.ok("Fund", "a saved fund will be resumed" if saved else "no saved fund yet: a new one starts with $10,000")
+    db = data_dir / "fund.db"
+    if not db.exists():
+        report.ok("Fund", "no saved fund yet: a new one starts with $10,000")
+        return
+    problem = _unreadable(db)
+    if problem:
+        report.fail("Fund", f"the saved fund can't be read ({problem})",
+                    "start a new fund with python fund.py --reset (it asks first), or point --data-dir at another folder")
+    else:
+        report.ok("Fund", "a saved fund will be resumed")
+
+
+def _unreadable(db: Path) -> str | None:
+    """Why the saved fund can't be read, opened read-only so the check-up changes nothing; None if it reads."""
+    try:
+        conn = sqlite3.connect(f"{db.resolve().as_uri()}?mode=ro", uri=True, timeout=5)
+        try:
+            conn.execute("SELECT value FROM meta LIMIT 1").fetchall()
+        finally:
+            conn.close()
+    except sqlite3.DatabaseError as exc:
+        text = str(exc)
+        return None if "locked" in text or "no such table" in text else text
+    return None
 
 
 def check_port(report: Report, host: str, port: int) -> None:

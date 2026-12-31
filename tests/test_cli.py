@@ -7,11 +7,12 @@ import unittest
 from unittest import mock
 from pathlib import Path
 
-import support  # noqa: F401  (puts the project on sys.path)
+from support import FakeFeed, make_candles  # also puts the project on sys.path
 
 from hedgefund import cli
-from hedgefund.config import parse_args
-from hedgefund.store import FundLock
+from hedgefund.config import Config, parse_args
+from hedgefund.engine import Engine
+from hedgefund.store import FundLock, Store
 
 
 class ConfigTest(unittest.TestCase):
@@ -99,6 +100,36 @@ class TerminalTest(unittest.TestCase):
         self.assertEqual(cli.dashboard_url("::1", 8000), "http://[::1]:8000")
         self.assertTrue(cli.is_loopback("127.0.0.1") and cli.is_loopback("localhost"))
         self.assertFalse(cli.is_loopback("0.0.0.0"))
+
+
+class PlainErrorsTest(unittest.TestCase):
+    def test_a_damaged_fund_says_how_to_start_again_and_reset_works(self):
+        """Regression: a damaged fund.db ended the run with a raw sqlite3 traceback."""
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "fund.db").write_bytes(b"not a database " * 200)
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+                code = cli.main(["--once", "--demo", "--no-browser", "--data-dir", tmp])
+            self.assertEqual(code, 1)
+            self.assertIn("is damaged or is not a Mini Hedge Fund save file", err.getvalue())
+            self.assertNotIn("Traceback", err.getvalue())
+            with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
+                code = cli.main(["--once", "--demo", "--reset", "--yes", "--no-browser", "--data-dir", tmp])
+            self.assertEqual(code, 0)
+
+    def test_a_check_with_no_price_says_what_to_try(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = Config(data_dir=Path(tmp), symbols=["BTC"], interval=60, open_browser=False)
+            feed = FakeFeed({"BTC": make_candles([100.0] * 60)})
+            feed.failing = {"BTC"}
+            engine = Engine(config, feed, Store(config.db_path), clock=feed.now)
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+                code = cli.run_once(config, engine)
+            engine.stop()
+        self.assertEqual(code, 1)
+        self.assertIn("--doctor", err.getvalue())
+        self.assertIn("--demo", err.getvalue())
 
 
 class SingleInstanceTest(unittest.TestCase):
