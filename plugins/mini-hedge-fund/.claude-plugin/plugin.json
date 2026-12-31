@@ -1,0 +1,11 @@
+{
+  "name": "mini-hedge-fund",
+  "displayName": "Mini Hedge Fund Rule Test",
+  "version": "1.0.0",
+  "description": "Tests whether a simple daily trend or breakout rule on Bitcoin, Ether, Solana or gold would have beaten buying and holding, after fees and slippage, over 1.5 years and each half. Counts every setting tried, so the luck figure stays honest. Paper money and past prices only; places no orders.",
+  "author": { "name": "Naim Katiman" },
+  "homepage": "https://github.com/naimkatiman/mini-hedge-fund",
+  "repository": "https://github.com/naimkatiman/mini-hedge-fund",
+  "license": "MIT",
+  "keywords": ["backtest", "trading-strategy", "moving-average", "breakout", "buy-and-hold", "overfitting", "paper-trading"]
+}

@@ -32,6 +32,10 @@ Other one-shot commands: `--long-replay` (the usual rules on four candle sizes a
 
 ## Working on the code
 
+- `plugins/mini-hedge-fund/` is the plugin for Claude Code and Codex. Its scripts are a copy of
+  `fund.py` and `hedgefund/*.py`, made by `python scripts/build_plugin.py`. Rebuild it after changing
+  the engine; a test fails when it is out of date.
+
 - Python 3.10+ standard library only. No dependencies, and no API key needed to run.
 - Tests: `python -m unittest discover -s tests` (offline). Design notes: `docs/DESIGN.md`.
 - A feed outage is shown as an outage. Never fill gaps with made-up prices outside `--demo`.

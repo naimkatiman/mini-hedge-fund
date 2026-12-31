@@ -58,6 +58,10 @@ settings and keeping the best one is judged as 20 tries, not one, even across da
 - **Without downloading anything first** (needs [uv](https://docs.astral.sh/uv/)):
   `uvx --from git+https://github.com/naimkatiman/mini-hedge-fund mini-hedge-fund --try trend1d --json`
 
+- **As a plugin for Claude Code** (the skill runs this same command):
+  `/plugin marketplace add naimkatiman/mini-hedge-fund`, then `/plugin install mini-hedge-fund@mini-hedge-fund`.
+  `--doctor` and `--long-replay` take `--json` too.
+
 Paper money and past prices only: nothing here places an order or takes a broker or exchange key.
 
 ## Quick start (30 seconds)

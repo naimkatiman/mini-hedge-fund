@@ -1,0 +1,54 @@
+name: published commands
+
+# Runs the commands the README, AGENTS.md and the plugin tell people to run, from an empty folder,
+# exactly as a stranger or an AI agent would. Weekly, and on demand. Real prices, so a feed outage
+# shows here first; --try exits 0 or 3 with an answer, and anything else fails the run.
+on:
+  schedule:
+    - cron: '23 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.10', '3.13']
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: uvx from GitHub, in an empty folder
+        working-directory: ${{ runner.temp }}
+        shell: bash
+        run: |
+          python -m pip install --quiet uv
+          set +e
+          uvx --from git+https://github.com/naimkatiman/mini-hedge-fund mini-hedge-fund --try trend1d --json < /dev/null > try.json
+          code=$?
+          set -e
+          [ "$code" = 0 ] || [ "$code" = 3 ] || { echo "--try exited $code"; cat try.json; exit 1; }
+          python -c "import json; d = json.load(open('try.json')); assert not d['prices']['synthetic'] and d['numbers'], d"
+          uvx --from git+https://github.com/naimkatiman/mini-hedge-fund mini-hedge-fund --doctor --json --data-dir doctor-data
+      - uses: actions/checkout@v4
+        with:
+          path: repo
+          persist-credentials: false
+      - name: The plugin, copied alone into an empty folder
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/plugin/work" && cp -r repo/plugins/mini-hedge-fund "$RUNNER_TEMP/plugin/"
+          cd "$RUNNER_TEMP/plugin/work"
+          script=../mini-hedge-fund/skills/try-trading-rule/scripts/fund.py
+          set +e
+          python "$script" --try breakout1d --set high_days=40 --set low_days=15 --json --data-dir ~/.mini-hedge-fund < /dev/null > try.json
+          code=$?
+          set -e
+          [ "$code" = 0 ] || [ "$code" = 3 ] || { echo "--try exited $code"; cat try.json; exit 1; }
+          python "$script" --long-replay --json > replay.json
+          python "$script" --try trend1d --set fast=10 --demo --json > /dev/null || [ "$?" = 3 ]
