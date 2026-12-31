@@ -278,6 +278,7 @@ def run_live(config: Config, engine: Engine, lock: FundLock) -> int:
     threading.Thread(target=server.serve_forever, name="mini-hedge-fund-http", daemon=True).start()
     updates = engine.subscribe()
     last_trade_id = max([t["id"] for t in engine.snapshot()["trades"]] + [0])
+    last_poll = engine.snapshot()["status"].get("last_update")
     engine.start()
     if config.open_browser:
         webbrowser.open(url)
@@ -288,7 +289,10 @@ def run_live(config: Config, engine: Engine, lock: FundLock) -> int:
             except queue.Empty:
                 continue
             trades, last_trade_id = new_trades_since(state, last_trade_id)
-            print(tick_line(state, trades, color), flush=True)
+            polled = state["status"].get("last_update")
+            if trades or polled != last_poll:  # one line per price check; a finished long replay publishes too
+                print(tick_line(state, trades, color), flush=True)
+                last_poll = polled
             alerts.observe(state)
     except KeyboardInterrupt:
         print("\nStopping...")
@@ -300,6 +304,10 @@ def run_live(config: Config, engine: Engine, lock: FundLock) -> int:
     print(summary(engine.snapshot(), color))
     print(saved_line(config, engine))
     return 0
+
+
+OFFLINE_HINT = ("No price came through, so nothing traded. Run python fund.py --doctor to see what to fix, "
+                "or python fund.py --demo to try it now on made-up prices.")
 
 
 def run_once(config: Config, engine: Engine) -> int:
@@ -318,7 +326,11 @@ def run_once(config: Config, engine: Engine) -> int:
     if engine.save_error:
         print(saved_line(config, engine))
         return 1
-    return 1 if state["status"]["state"] == "error" else 0
+    if state["status"]["state"] == "error":
+        if state["mode"] != "demo" and state["status"].get("last_good_update") is None:
+            print(OFFLINE_HINT, file=sys.stderr)
+        return 1
+    return 0
 
 
 def run_export(config: Config, engine: Engine) -> int:
