@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import ipaddress
+import json
 import os
 import queue
 import shutil
@@ -483,6 +484,34 @@ def run_notify_test() -> int:
     return 1 if failures else 0
 
 
+def long_replay_json(state: dict, config: Config) -> dict:
+    """``--long-replay --json``: the answer first, then each candle size, small enough for an AI agent."""
+    if not state["periods"]:
+        return {"tool": "mini-hedge-fund --long-replay", "version": __version__,
+                "error": "No candles came through, so there is nothing to replay ("
+                         + "; ".join(f"{size}: {text}" for size, text in state["errors"].items()) + ").",
+                "fix": "Run python fund.py --doctor to see which price source is blocked, or add --demo for "
+                       "made-up prices. It never switches to made-up prices by itself.", "paper_only": True}
+    return {
+        "tool": "mini-hedge-fund --long-replay",
+        "version": __version__,
+        "summary": state["verdict"],
+        "periods": [
+            {"candles": p["timeframe"], "span": p["span"], "from": p.get("from"), "to": p.get("to"),
+             "holding_return_pct": p["benchmark_return_pct"],
+             "robots": [{"name": r["name"], "return_pct": r["return_pct"], "beat_holding": r["beat_hold"],
+                         "trades": r["trades"]} for r in p["strategies"]]}
+            for p in state["periods"]
+        ],
+        "left_out": state["errors"],
+        "costs": {"fee_pct_per_side": round(config.fee * 100, 3), "slippage_pct_per_side": round(config.slippage * 100, 3)},
+        "prices": {"markets": list(config.symbols), "synthetic": config.demo,
+                   "source": "made-up demo prices" if config.demo else "Kraken, with Coinbase and Binance as backups"},
+        "next_step": "Test one rule with your own settings: python fund.py --try trend1d --set fast=10 --json",
+        "paper_only": True,
+    }
+
+
 def run_long_replay(config: Config, feed) -> int:
     """``--long-replay``: the same strategies, fees and slippage on four candle sizes. No fund is touched."""
     from .market import DAY
@@ -490,19 +519,24 @@ def run_long_replay(config: Config, feed) -> int:
     from .strategies import STRATEGIES
 
     mode = "DEMO prices" if config.demo else "LIVE prices"
-    print(f"Mini Hedge Fund {__version__}  long replay  ({mode}, paper money)")
-    print(f"  Markets: {', '.join(config.symbols)}   Starting money: ${config.capital:,.0f}")
-    print("  Downloading candles...", flush=True)
+    if not config.json:
+        print(f"Mini Hedge Fund {__version__}  long replay  ({mode}, paper money)")
+        print(f"  Markets: {', '.join(config.symbols)}   Starting money: ${config.capital:,.0f}")
+        print("  Downloading candles...", flush=True)
     state = compute(feed, list(config.symbols), list(STRATEGIES), config.capital, config.fee, config.slippage)
-    print()
-    print(format_table(state, demo=config.demo, traded="1d" if all(s.timeframe == DAY for s in STRATEGIES) else None))
+    if config.json:
+        print(json.dumps(long_replay_json(state, config), indent=2))
+    else:
+        print()
+        print(format_table(state, demo=config.demo, traded="1d" if all(s.timeframe == DAY for s in STRATEGIES) else None))
     if config.card_path and state["periods"]:
         from .sharecard import share_card_svg
         card = {"mode": "demo" if config.demo else "live", "robustness": state,
                 "strategies": [{"id": s.id, "name": s.name} for s in STRATEGIES]}
         config.card_path.parent.mkdir(parents=True, exist_ok=True)
         config.card_path.write_text(share_card_svg(card), encoding="utf-8")
-        print(f"Saved the picture to {config.card_path}")
+        if not config.json:
+            print(f"Saved the picture to {config.card_path}")
     return 0 if state["periods"] else 1
 
 
@@ -515,7 +549,7 @@ def main(argv=None, prog: str = "mini-hedge-fund") -> int:
     config = parse_args(argv, prog=prog)
     if config.doctor:
         from .doctor import run_doctor
-        return run_doctor(config)
+        return run_doctor(config, as_json=config.json)
     if config.notify_test:
         return run_notify_test()
     if config.hunt:

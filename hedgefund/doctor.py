@@ -7,6 +7,7 @@ and no fund is created. Exit code 0 means every market has at least one working 
 
 from __future__ import annotations
 
+import json
 import socket
 import sqlite3
 import sys
@@ -15,6 +16,7 @@ import time
 from pathlib import Path
 from typing import Callable
 
+from . import __version__
 from .config import Config
 from .market import (BINANCE_KLINES_URL, COINBASE_CANDLES_URL, KRAKEN_TICKER_URL, SWISSQUOTE_URL, SYMBOLS,
                      describe_error, http_get_json)
@@ -29,14 +31,18 @@ class Report:
     def __init__(self, out: Callable[[str], None] = print):
         self.out = out
         self.problems: list[str] = []
+        self.checks: list[dict] = []  # the same answers for --json
 
     def ok(self, label: str, detail: str) -> None:
+        self.checks.append({"check": label, "status": "ok", "detail": detail})
         self.out(f"  ok    {label:<18} {detail}")
 
     def warn(self, label: str, detail: str) -> None:
+        self.checks.append({"check": label, "status": "note", "detail": detail})
         self.out(f"  note  {label:<18} {detail}")
 
     def fail(self, label: str, detail: str, fix: str) -> None:
+        self.checks.append({"check": label, "status": "fail", "detail": detail, "fix": fix})
         self.out(f"  FAIL  {label:<18} {detail}")
         self.out(f"        {'':<18} Fix: {fix}")
         self.problems.append(fix)
@@ -174,9 +180,9 @@ def check_sources(report: Report, fetch, symbols: list[str]) -> bool:
     return True
 
 
-def run_doctor(config: Config, fetch=http_get_json, out: Callable[[str], None] = print) -> int:
-    report = Report(out)
-    out("Mini Hedge Fund check-up (changes nothing)")
+def run_doctor(config: Config, fetch=http_get_json, out: Callable[[str], None] = print, as_json: bool = False) -> int:
+    report = Report((lambda _line: None) if as_json else out)
+    report.out("Mini Hedge Fund check-up (changes nothing)")
     check_python(report)
     check_folder(report, config.data_dir)
     check_lock(report, config.data_dir)
@@ -186,9 +192,25 @@ def run_doctor(config: Config, fetch=http_get_json, out: Callable[[str], None] =
     else:
         check_clock(report, fetch)
         check_sources(report, fetch, list(config.symbols))
+    count = len(report.problems)
+    start = "python fund.py" + (" --demo" if config.demo else "")
+    if as_json:
+        out(json.dumps({
+            "tool": "mini-hedge-fund --doctor",
+            "version": __version__,
+            "verdict": "needs_fixing" if count else "ready",
+            "summary": (f"{count} thing{'s' if count != 1 else ''} to fix, then run this again." if count
+                        else "Everything is ready."),
+            "checks": report.checks,
+            "next_step": ("Fix each check marked fail, then run --doctor again." if count else
+                          f"Test a rule with {start} --try trend1d --json, or start the dashboard with {start}."),
+            "changed_nothing": True,
+            "paper_only": True,
+        }, indent=2))
+        return 1 if count else 0
     out("")
-    if report.problems:
-        out(f"{len(report.problems)} thing{'s' if len(report.problems) != 1 else ''} to fix, then run this again.")
+    if count:
+        out(f"{count} thing{'s' if count != 1 else ''} to fix, then run this again.")
         return 1
-    out("Everything is ready. Start it with: python fund.py" + (" --demo" if config.demo else ""))
+    out(f"Everything is ready. Start it with: {start}")
     return 0

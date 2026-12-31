@@ -100,3 +100,27 @@ class VerdictTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class IndependentCheckTest(unittest.TestCase):
+    """A rule that buys every market at once and never sells must end exactly where holding does, on real
+    Kraken candles: the replay's trading, fees and slippage checked against the yardstick's own sums."""
+
+    def test_buy_once_and_hold_matches_holding(self):
+        from hedgefund.strategies import Signal, Strategy
+
+        class BuyAndKeep(Strategy):
+            id = "keep"
+            name = "Buy and keep"
+            params = {}
+            warmup = 1
+
+            def signal(self, candles, in_position):
+                return None if in_position else Signal("buy", "always in")
+
+        candles = fixture_candles()
+        result = run_backtest(candles, [BuyAndKeep()], 10_000)
+        keep = result["strategies"][0]
+        self.assertEqual(keep["trades"], 3)  # one buy per market, never a sell
+        self.assertLessEqual(abs(keep["return_pct"] - result["benchmark_return_pct"]), 0.011)
+        self.assertLessEqual(abs(result["account"]["return_pct"] - result["benchmark_return_pct"]), 0.011)
