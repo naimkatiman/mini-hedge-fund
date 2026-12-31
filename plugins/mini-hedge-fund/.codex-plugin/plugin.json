@@ -1,0 +1,28 @@
+{
+  "name": "mini-hedge-fund",
+  "version": "1.0.0",
+  "description": "Tests whether a simple daily trend or breakout rule on Bitcoin, Ether, Solana or gold would have beaten buying and holding, after fees and slippage, over 1.5 years and each half. Counts every setting tried, so the luck figure stays honest. Paper money and past prices only; places no orders.",
+  "author": { "name": "Naim Katiman" },
+  "homepage": "https://github.com/naimkatiman/mini-hedge-fund",
+  "repository": "https://github.com/naimkatiman/mini-hedge-fund",
+  "license": "MIT",
+  "keywords": ["backtest", "trading-strategy", "moving-average", "breakout", "buy-and-hold", "overfitting", "paper-trading"],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Mini Hedge Fund Rule Test",
+    "shortDescription": "Would this rule have beaten holding?",
+    "longDescription": "Ask whether a simple rule, such as a 10/30-day moving average cross or a 40-day breakout, would have beaten just buying and holding Bitcoin, Ether, Solana and gold. It replays the rule on about 1.5 years of daily Kraken prices, charges fees and slippage on every trade, and checks the whole replay and each half against holding. Every setting tried is counted across runs, so the best of many tries is judged as one of many. Needs Python 3.10 or newer and internet for public prices; no account or key. Paper money and past prices only, and it places no orders. \"Did not meet the bar\" is a common and honest answer. This is research, not investment advice.",
+    "developerName": "Naim Katiman",
+    "category": "Developer Tools",
+    "capabilities": [],
+    "websiteURL": "https://github.com/naimkatiman/mini-hedge-fund",
+    "supportURL": "https://github.com/naimkatiman/mini-hedge-fund/issues",
+    "defaultPrompt": [
+      "Would a 10/30 moving average cross on Bitcoin have beaten just holding, after fees?",
+      "I tried 14 moving average settings. Is the best one just luck?",
+      "Does a 40-day breakout rule beat buy and hold on gold and crypto?"
+    ],
+    "logo": "./.claude-plugin/icon.png",
+    "composerIcon": "./.claude-plugin/icon.png"
+  }
+}

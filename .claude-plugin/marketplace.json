@@ -1,0 +1,8 @@
+{
+  "name": "mini-hedge-fund",
+  "owner": { "name": "Naim Katiman" },
+  "description": "Tests whether simple trading rules beat buying and holding, after fees.",
+  "plugins": [
+    { "name": "mini-hedge-fund", "source": "./plugins/mini-hedge-fund", "description": "Tests whether a simple daily trend or breakout rule would have beaten buying and holding Bitcoin, Ether, Solana and gold, after fees, counting every setting tried." }
+  ]
+}
