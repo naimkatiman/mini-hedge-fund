@@ -330,8 +330,9 @@ Top to bottom:
    Under the periods, folded away, **Try your own settings** (the lab): the settings on the left; on the right the
    verdict, the count of tries with its luck figure, and yours, the usual settings and holding on one scale. Hidden on
    a published record, which has no running fund to ask. `--try` runs the same lab from the command line, and both
-   write the count to `tries.json` in the data folder, keyed by robot, markets and newest daily candle, so tries
-   in separate runs (an AI agent looping through settings, say) are counted together.
+   write the count to `tries.json` in the data folder: every try of a robot, on any markets, while its newest
+   daily candle is within 90 days of today's, so tries in separate runs (an AI agent looping through settings,
+   say), across midnight or on fewer markets are counted together. A lock file keeps two writers apart.
 7. **Live paper fund**: its own tinted band, leading with what can be concluded yet, then value, return and costs.
 8. **What the robots are waiting for**: each paper robot's own rule, closest first, with its level drawn from the
    price now (above it to the right, below it to the left). It follows the live fund because it is about the live

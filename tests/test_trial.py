@@ -71,10 +71,49 @@ class TryTest(unittest.TestCase):
                     out=lines.append)
             self.assertEqual(json.loads("\n".join(lines))["tries_on_these_prices"], 2)
 
-    def test_a_damaged_count_starts_again(self):
+    def test_a_damaged_count_starts_again_and_says_so(self):
         (Path(self.tmp.name) / TRIES_FILE).write_text("{not json", encoding="utf-8")
         code, answer = self.run_json()
         self.assertEqual(answer["tries_on_these_prices"], 1)
+        self.assertTrue(any("started again" in warning for warning in answer["warnings"]))
+        self.assertTrue((Path(self.tmp.name) / (TRIES_FILE + ".bad")).exists())
+        self.assertEqual(answer["tries_counted_in"], str((Path(self.tmp.name) / TRIES_FILE).resolve()))
+
+    def test_a_new_day_or_fewer_markets_does_not_restart_the_count(self):
+        """Regression: the count started at 1 after midnight UTC, and on any other set of markets."""
+        for fast in (5, 8, 12):
+            self.run_json(sets=[f"fast={fast}"])
+        tomorrow = DemoFeed(seed=42, clock=lambda: NOW + 86_400)
+        _, answer = self.run_json(sets=["fast=12"], feed=tomorrow)
+        self.assertEqual(answer["tries_on_these_prices"], 3)
+        self.config.symbols = ["BTC"]
+        _, answer = self.run_json(sets=["fast=12"], feed=tomorrow)
+        self.assertEqual(answer["tries_on_these_prices"], 4)
+        far = DemoFeed(seed=42, clock=lambda: NOW + 200 * 86_400)
+        _, answer = self.run_json(sets=["fast=12"], feed=far)
+        self.assertEqual(answer["tries_on_these_prices"], 1)  # tries on prices long gone stop counting
+
+    def test_an_outage_counts_with_the_markets_asked_for(self):
+        for fast in (5, 8):
+            self.run_json(sets=[f"fast={fast}"])
+
+        class SolDown:
+            def history(inner, symbol, seconds):
+                if symbol == "SOL":
+                    raise FeedError("Kraken: can't connect")
+                return self.feed.history(symbol, seconds)
+
+        _, answer = self.run_json(sets=["fast=12"], feed=SolDown())
+        self.assertEqual(answer["tries_on_these_prices"], 3)
+        self.assertNotIn("SOL", answer["prices"]["markets"])
+        self.assertTrue(any("SOL" in warning for warning in answer["warnings"]))
+
+    def test_whole_number_settings_are_not_rounded(self):
+        code, answer = self.run_json(sets=["fast=10.9"])
+        self.assertEqual(code, EXIT_BAD_INPUT)
+        self.assertIn("whole number", answer["error"])
+        code, answer = self.run_json(sets=["fast=nan"])
+        self.assertEqual(code, EXIT_BAD_INPUT)
 
     def test_bad_input_names_the_closest_valid_choice(self):
         code, answer = self.run_json(sets=["fats=10"])
@@ -97,14 +136,13 @@ class TryTest(unittest.TestCase):
         self.assertIn("--doctor", answer["fix"])
         self.assertNotIn("verdict", answer)
 
-    def test_try_log_forgets_old_prices_first(self):
-        log = TryLog(Path(self.tmp.name))
-        result = {"robot": "trend1d", "settings": {"fast": 10}, "periods": [{"yours": {"return_pct": 1.0}}]}
-        for day in range(60):
-            log.count(dict(result), ["BTC"], day)
-        groups = json.loads((Path(self.tmp.name) / TRIES_FILE).read_text())["groups"]
-        self.assertEqual(len(groups), 40)
-        self.assertIn(TryLog.group_key("trend1d", ["BTC"], 59), groups)
+    def test_a_failed_save_keeps_the_count_and_says_so(self):
+        for fast in (5, 8):
+            self.run_json(sets=[f"fast={fast}"])
+        with mock.patch.object(TryLog, "_save", side_effect=PermissionError("read-only folder")):
+            _, answer = self.run_json(sets=["fast=12"])
+        self.assertEqual(answer["tries_on_these_prices"], 3)
+        self.assertTrue(any("could not be added" in warning for warning in answer["warnings"]))
 
 
 class CommandLineTest(unittest.TestCase):
@@ -127,10 +165,11 @@ class CommandLineTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(cli, "no_terminal", return_value=True):
             err = io.StringIO()
             with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
-                code = cli.main(["--demo", "--no-browser", "--data-dir", tmp])
-        self.assertEqual(code, 2)
-        self.assertIn("--try trend1d", err.getvalue())
-        self.assertIn("--serve", err.getvalue())
+                code = cli.main(["--demo", "--no-browser", "--reset", "--yes", "--data-dir", tmp])
+            self.assertEqual(code, 2)
+            self.assertIn("--try trend1d", err.getvalue())
+            self.assertIn("--serve", err.getvalue())
+            self.assertEqual(list(Path(tmp).iterdir()), [])  # no fund was made or wiped
 
     def test_no_option_takes_a_broker_or_exchange_key(self):
         """Paper only: no command-line option may accept an exchange, broker or wallet credential."""

@@ -144,7 +144,7 @@ class SingleInstanceTest(unittest.TestCase):
             db = Path(tmp) / "fund.db"
             db.write_bytes(b"")
             try:
-                for argv in (["--once", "--demo"], ["--reset", "--yes", "--demo"]):
+                for argv in (["--once", "--demo"], ["--reset", "--yes", "--demo", "--serve"]):
                     err = io.StringIO()
                     with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
                         code = cli.main(argv + ["--no-browser", "--data-dir", tmp])

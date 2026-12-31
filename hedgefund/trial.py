@@ -17,11 +17,13 @@ Paper money and past prices only: nothing here can place an order or accepts a b
 
 from __future__ import annotations
 
+import contextlib
 import difflib
 import json
 import os
 import sys
 import tempfile
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -35,38 +37,84 @@ EXIT_MET, EXIT_NOT_MET, EXIT_NO_PRICES, EXIT_BAD_INPUT = 0, 3, 1, 2
 LUCK_BAR_PCT = 5.0
 TRIES_FILE = "tries.json"
 EXAMPLES = {"trend1d": "--set fast=10 --set slow=30", "breakout1d": "--set high_days=40 --set low_days=15"}
-TRIES_VERSION = 1
-KEEP_GROUPS = 40  # robot and market sets remembered at once; the oldest prices are forgotten first
+TRIES_VERSION = 2
+WINDOW_DAYS = 90  # a try counts while its prices are mostly today's replay (it covers about 1.5 years)
+MAX_ENTRIES = 5000  # per robot; the oldest tries go first
+LOCK_WAIT = 5.0
+LOCK_STALE = 30.0
 LIVE_SOURCE = "Kraken daily candles, with Coinbase and Binance as backups"
 DEMO_SOURCE = "made-up demo prices (synthetic, for trying the tool only)"
 
 
 class TryLog:
-    """Settings tried on one set of daily prices, kept in a file so separate runs add up.
+    """Every set of settings tried on a robot, kept in a file so separate runs add up.
 
-    Grouped by robot, markets and the newest daily candle: new prices start a new count, as they
-    do in the dashboard's lab, because the old tries said nothing about them."""
+    A try counts for as long as the prices it saw are mostly the prices of the replay now:
+    ``WINDOW_DAYS`` of daily candles, whatever markets it was run on. So a sweep that crosses
+    midnight, a re-run of yesterday's winner, or a test on fewer markets is still counted with the
+    rest. Counting too many tries only makes the luck figure stricter; counting too few flatters it.
+    """
 
     def __init__(self, data_dir: Path):
-        self.path = Path(data_dir) / TRIES_FILE
+        self.path = (Path(data_dir) / TRIES_FILE).resolve()
 
-    def _load(self) -> dict:
-        try:
-            data = json.loads(self.path.read_text(encoding="utf-8"))
-        except FileNotFoundError:
-            return {}
-        except (OSError, ValueError):
-            return {}  # a damaged count starts again rather than stopping the answer
-        if not isinstance(data, dict) or data.get("version") != TRIES_VERSION or not isinstance(data.get("groups"), dict):
-            return {}
-        return data["groups"]
-
-    def _save(self, groups: dict) -> None:
+    @contextlib.contextmanager
+    def _locked(self):
+        """One writer at a time across processes (two agents, or an agent beside the dashboard)."""
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        lock = self.path.with_name(TRIES_FILE + ".lock")
+        held = False
+        deadline = time.monotonic() + LOCK_WAIT
+        while not held:
+            try:
+                os.close(os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+                held = True
+            except FileExistsError:
+                try:
+                    if time.time() - lock.stat().st_mtime > LOCK_STALE:
+                        lock.unlink()  # left behind by a run that was killed
+                        continue
+                except OSError:
+                    continue
+                if time.monotonic() > deadline:
+                    break  # go on without it: a lost try is rarer than a stuck answer
+                time.sleep(0.05)
+        try:
+            yield
+        finally:
+            if held:
+                try:
+                    lock.unlink()
+                except OSError:
+                    pass
+
+    def _load(self) -> tuple[dict, str | None]:
+        """The saved tries and, if the file could not be used, why (it is kept as tries.json.bad).
+        Raises OSError when the file exists but can't be read at all."""
+        try:
+            text = self.path.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            return {}, None
+        try:
+            data = json.loads(text)
+            robots = data["robots"] if data.get("version") == TRIES_VERSION else None
+            if not isinstance(robots, dict) or not all(isinstance(v, dict) for v in robots.values()):
+                raise ValueError("not a count of tries this version can read")
+            return robots, None
+        except (ValueError, TypeError, KeyError, AttributeError) as exc:
+            kept = self.path.with_name(TRIES_FILE + ".bad")
+            try:
+                os.replace(self.path, kept)
+            except OSError:
+                pass
+            return {}, (f"The count of tries in {self.path} couldn't be read ({exc}), so it started again; "
+                        f"the old file is kept as {kept.name}.")
+
+    def _save(self, robots: dict) -> None:
         fd, tmp = tempfile.mkstemp(prefix=".tries-", dir=self.path.parent)
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as out:
-                json.dump({"version": TRIES_VERSION, "groups": groups}, out, separators=(",", ":"))
+                json.dump({"version": TRIES_VERSION, "robots": robots}, out, separators=(",", ":"))
             os.replace(tmp, self.path)
         except BaseException:
             try:
@@ -76,25 +124,45 @@ class TryLog:
             raise
 
     @staticmethod
-    def group_key(robot_id: str, symbols: list[str], newest: int) -> str:
-        return f"{robot_id}|{','.join(sorted(symbols))}|{newest}"
+    def entry_key(symbols: list[str], settings: dict) -> str:
+        return json.dumps([sorted(symbols), sorted([key, value] for key, value in settings.items())])
 
     def count(self, result: dict, symbols: list[str], newest: int) -> dict:
-        """``count_tries`` with the tries of every earlier run on these prices; saves this one too."""
-        groups = self._load()
-        key = self.group_key(result["robot"], symbols, newest)
-        stored = groups.pop(key, {})
-        tried = {}
-        for text, value in stored.items():
+        """``count_tries`` with every earlier try still in the window, then this one saved too.
+
+        ``symbols`` are the markets asked for, not only those that answered, so an outage does not
+        start a new count. Sets ``result["count_warning"]`` when the count could not be read or kept.
+        Raises OSError only when the file exists but can't be read."""
+        robot = result["robot"]
+        since = newest - WINDOW_DAYS * DAY
+        warning = None
+        with self._locked():
+            robots, warning = self._load()
+            entries = robots.get(robot, {})
+            mine = self.entry_key(symbols, result["settings"])
+            tried = {}
+            for text, value in entries.items():
+                try:
+                    seen, ret = int(value[0]), float(value[1])
+                except (TypeError, ValueError, IndexError):
+                    continue
+                if text != mine and seen >= since:
+                    tried[("earlier", text)] = ret
+            count_tries(result, tried)
+            entries = {text: value for text, value in entries.items()
+                       if text != mine and isinstance(value, list) and value and isinstance(value[0], (int, float))
+                       and value[0] >= since}
+            entries[mine] = [newest, result["periods"][0]["yours"]["return_pct"]]
+            if len(entries) > MAX_ENTRIES:
+                entries = dict(sorted(entries.items(), key=lambda item: item[1][0])[-MAX_ENTRIES:])
+            robots[robot] = entries
             try:
-                tried[tuple(tuple(pair) for pair in json.loads(text))] = float(value)
-            except (TypeError, ValueError):
-                continue
-        count_tries(result, tried)
-        groups[key] = {json.dumps([list(pair) for pair in settings]): value for settings, value in tried.items()}
-        while len(groups) > KEEP_GROUPS:
-            groups.pop(next(iter(groups)))
-        self._save(groups)
+                self._save(robots)
+            except OSError as exc:
+                warning = (f"This try could not be added to the count in {self.path} ({exc}), so the next run "
+                           "will count one try too few.")
+        if warning:
+            result["count_warning"] = warning
         return result
 
 
@@ -119,10 +187,12 @@ def bar_met(result: dict) -> bool:
 
 
 def bar_words(result: dict, met: bool) -> str:
+    tries = result["tries"]
+    counted = f"counting {tries} {'try' if tries == 1 else 'tries'}"
     if met:
-        return ("It met the bar: it beat holding after fees over the whole replay and in both halves, and luck "
-                f"explains a result like this less than {LUCK_BAR_PCT:g}% of the time after {result['tries']} "
-                "tries. That is a reason to paper trade it, not proof it will make money.")
+        return ("It met the bar: it beat holding after fees over the whole replay and in both halves, and a rule "
+                f"with no edge would make money like this over the whole replay less than {LUCK_BAR_PCT:g}% of the "
+                f"time, {counted}. That is a reason to paper trade it, not proof it will make money.")
     periods = result["periods"]
     if len(periods) < 3:
         return "It did not meet the bar: the replay is too short to split into two halves."
@@ -130,20 +200,21 @@ def bar_words(result: dict, met: bool) -> str:
     if len(lost) == len(periods):
         return "It did not meet the bar: it did not beat holding over the whole replay or in either half."
     if lost:
-        where = "over the whole replay" if lost == ["whole replay"] else "in the " + " or the ".join(
-            label for label in lost if label != "whole replay")
-        if "whole replay" in lost and len(lost) > 1:
-            where = "over the whole replay or in the " + " or the ".join(label for label in lost if label != "whole replay")
+        halves = [label for label in lost if label != "whole replay"]
+        if "whole replay" in lost:
+            where = "over the whole replay" + (" or in the " + " or the ".join(halves) if halves else "")
+        else:
+            where = "in the " + " or the ".join(halves)
         return f"It did not meet the bar: it did not beat holding {where}."
-    return (f"It did not meet the bar: it beat holding everywhere, but after {result['tries']} "
-            f"{'try' if result['tries'] == 1 else 'tries'} luck explains a result like this "
-            f"{result.get('luck_pct', 100):g}% of the time (the bar is under {LUCK_BAR_PCT:g}%).")
+    return (f"It did not meet the bar: it beat holding everywhere, but a rule with no edge would make money like "
+            f"this {result.get('luck_pct', 100):g}% of the time, {counted} (the bar is under {LUCK_BAR_PCT:g}%).")
 
 
 def next_step(result: dict, met: bool, robot_id: str) -> str:
     if met:
-        return ("Run it on prices nobody has seen yet: python fund.py starts the paper fund, which trades "
-                f"the usual {robot_id} settings live, or python fund.py --hunt paper trades new rules.")
+        return ("The fair test is prices nobody has seen yet. The paper fund (python fund.py --serve) trades only "
+                f"the usual {robot_id} settings for now, so these settings can't be paper traded here yet; "
+                "note them and run --try again on next month's prices.")
     return ("Each new setting tried on these prices is counted, so trying many more makes the best one "
             "less convincing, not more. Changing the idea, not the numbers, is the better next step.")
 
@@ -208,8 +279,9 @@ def run_try(config: Config, feed, robot_id: str, set_pairs: list[str], as_json: 
     except LabError as exc:
         return fail(EXIT_NO_PRICES, str(exc)[:1].upper() + str(exc)[1:] + ".", "Try again in a minute.")
     newest = max(rows[-1].t for rows in candles.values())
+    log = TryLog(config.data_dir)
     try:
-        TryLog(config.data_dir).count(result, symbols, newest)
+        log.count(result, list(config.symbols), newest)
     except OSError as exc:
         return fail(EXIT_NO_PRICES, f"Can't keep the count of tries in {config.data_dir / TRIES_FILE} ({exc}).",
                     "Point --data-dir at a folder you can write to. Without the count, the luck figure "
@@ -222,6 +294,8 @@ def run_try(config: Config, feed, robot_id: str, set_pairs: list[str], as_json: 
                         + "; ".join(f"{symbol} ({text})" for symbol, text in skipped.items()) + ".")
     if config.demo:
         warnings.append("These are made-up demo prices, so the answer says nothing about real markets.")
+    if result.get("count_warning"):
+        warnings.append(result["count_warning"])
     changed = {key: value for key, value in result["settings"].items() if result["usual_settings"].get(key) != value}
 
     if as_json:
@@ -243,6 +317,7 @@ def run_try(config: Config, feed, robot_id: str, set_pairs: list[str], as_json: 
                 for p in result["periods"]
             ],
             "tries_on_these_prices": result["tries"],
+            "tries_counted_in": str(log.path),
             "luck_pct": result.get("luck_pct"),
             "luck": result.get("luck_text"),
             "costs": {"fee_pct_per_side": round(config.fee * 100, 3), "slippage_pct_per_side": round(config.slippage * 100, 3)},
@@ -273,6 +348,7 @@ def run_try(config: Config, feed, robot_id: str, set_pairs: list[str], as_json: 
     out(f"  {result['verdict']}")
     if result.get("luck_text"):
         out(f"  {result['luck_text']}")
+    out(f"  Tries are counted in {log.path} (every try of {robot_id} in the last {WINDOW_DAYS} days of prices).")
     out(f"  {bar_words(result, met)}")
     for warning in warnings[1:]:
         out(f"  {warning}")

@@ -523,6 +523,9 @@ def main(argv=None, prog: str = "mini-hedge-fund") -> int:
     if config.long_replay:  # reads prices only: no fund, no lock, no server
         feed = DemoFeed(seed=config.seed) if config.demo else MarketFeed(twelve_data_key=config.twelve_data_key)
         return run_long_replay(config, feed)
+    if not (config.once or config.export_dir or config.serve) and no_terminal():
+        print(NO_TERMINAL_HELP, file=sys.stderr)  # before the fund is opened, so nothing is made or wiped
+        return 2
     lock = FundLock(config.data_dir)
     try:
         lock.acquire()  # one process per fund, or two would overwrite each other's trades
@@ -541,12 +544,6 @@ def main(argv=None, prog: str = "mini-hedge-fund") -> int:
             return 1
         if config.export_dir:
             return run_export(config, engine)
-        if config.once:
-            return run_once(config, engine)
-        if not config.serve and no_terminal():
-            engine.stop()
-            print(NO_TERMINAL_HELP, file=sys.stderr)
-            return 2
-        return run_live(config, engine, lock)
+        return run_once(config, engine) if config.once else run_live(config, engine, lock)
     finally:
         lock.release()

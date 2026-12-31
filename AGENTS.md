@@ -16,9 +16,10 @@ python fund.py --try trend1d --set fast=10 --set slow=30 --json
   `error` and `fix` name the closest valid choice.
 - Read `verdict`, `summary`, `bar` and `luck` first. `numbers` has the rule, its usual settings and
   holding for the whole replay and each half. `prices.synthetic` is true only with `--demo`.
-- Every try on the same prices is counted across runs in `<data-dir>/tries.json`. Report
-  `tries_on_these_prices` with the result. Don't delete that file or switch `--data-dir` to reset
-  the count: the luck figure is only honest when it counts every try.
+- Every try of a robot is counted across runs, on any markets, for 90 days of prices, in the file named
+  by `tries_counted_in` (`<data-dir>/tries.json`). Report `tries_on_these_prices` with the result. Run
+  from the same folder each time, and don't delete that file or switch `--data-dir` to reset the count:
+  the luck figure is only honest when it counts every try.
 - Don't tell the user a rule will make money. Met the bar means "worth paper trading", nothing more.
 - Paper only. Nothing in this repo places orders or accepts a broker or exchange key, and it must stay
   that way.

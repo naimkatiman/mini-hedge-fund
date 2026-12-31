@@ -44,12 +44,13 @@ python fund.py --try trend1d --set fast=10 --set slow=30 --json
 
 One answer, no server, no browser, no questions, done in seconds. It replays the rule on daily Bitcoin,
 Ether, Solana and gold prices with fees and slippage, against buying and holding, over the whole
-replay and each half. Every setting tried on the same prices is counted (in `data/tries.json`, shared
-with the dashboard's lab), so trying 20 settings and keeping the best one is judged as 20 tries, not one.
+replay and each half. Every setting tried on a robot is counted, in `data/tries.json` (shared with the
+dashboard's lab), for as long as its prices are mostly today's: 90 days, on any markets. So trying 20
+settings and keeping the best one is judged as 20 tries, not one, even across days and separate runs.
 
 - **Exit 0:** it met the bar: it beat holding over the whole replay and in both halves, and a rule with no
-  edge would do that well less than 5% of the time, counting every try. That is a reason to paper trade
-  it, not proof it will make money.
+  edge would make money like this over the whole replay less than 5% of the time, counting every try.
+  That is a reason to paper trade it, not proof it will make money.
 - **Exit 3:** it did not meet the bar. **Exit 1:** no prices came through (it never switches to made-up
   prices by itself; add `--demo` for those). **Exit 2:** a bad command, with the closest valid choice named.
 - **Settings:** `trend1d` takes `fast`, `slow`, `atr_stop`, `vol_target`; `breakout1d` takes `high_days`,
@@ -406,7 +407,7 @@ is shown as stale and is never traded on.
 | `--try ROBOT` | off | Test one daily rule (`trend1d` or `breakout1d`) against buying and holding, print the answer and exit. Counts every try on the same prices. Exit 0: met the bar, 3: did not, 1: no prices, 2: bad command. |
 | `--set NAME=VALUE` | | With `--try`: a setting to change, such as `--set fast=10`. Repeat for more. |
 | `--json` | off | With `--try`: print the answer as JSON. |
-| `--serve` | off | Start the dashboard even with no terminal attached. Without it, a run with no terminal (a script or an AI agent) that would only start the dashboard prints how to use `--try` and stops, rather than hang. The start files use it. |
+| `--serve` | off | Start the dashboard even with no terminal attached. Without it, a run with no terminal (a script or an AI agent) that would only start the dashboard prints how to use `--try` and stops, rather than hang. The start files use it; add it yourself to run the dashboard under `nohup`, a service manager or `docker run` without `-t`. |
 | `--once` | off | Do one price check, print a summary, and exit (handy for scheduled jobs: run it at least hourly so no candle is skipped). |
 | `--version` | | Print the version and exit. |
 
