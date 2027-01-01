@@ -23,8 +23,8 @@ python fund.py --try trend1d --set fast=10 --set slow=30 --json
 - Don't tell the user a rule will make money. Met the bar means "worth paper trading", nothing more.
 - Paper only. Nothing in this repo places orders or accepts a broker or exchange key, and it must stay
   that way.
-- Running `python fund.py` with no options starts a dashboard that runs until stopped. With no
-  terminal attached it prints how to use `--try` and exits 2 instead; `--serve` overrides that.
+- Running `python fund.py` with no options starts a dashboard that runs until it is stopped, so don't
+  run it to get an answer. Use `--try`, or the other one-shot commands below, which exit by themselves.
 
 Other one-shot commands: `--long-replay` (the usual rules on four candle sizes against holding),
 `--doctor` (what a first run needs, and the fix for each problem), both with `--json`, and `--once`

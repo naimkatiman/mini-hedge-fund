@@ -411,7 +411,7 @@ is shown as stale and is never traded on.
 | `--try ROBOT` | off | Test one daily rule (`trend1d` or `breakout1d`) against buying and holding, print the answer and exit. Counts every try on the same prices. Exit 0: met the bar, 3: did not, 1: no prices, 2: bad command. |
 | `--set NAME=VALUE` | | With `--try`: a setting to change, such as `--set fast=10`. Repeat for more. |
 | `--json` | off | With `--try`, `--doctor` or `--long-replay`: print the answer as JSON. |
-| `--serve` | off | Start the dashboard even with no terminal attached. Without it, a run with no terminal (a script or an AI agent) that would only start the dashboard prints how to use `--try` and stops, rather than hang. The start files use it; add it yourself to run the dashboard under `nohup`, a service manager or `docker run` without `-t`. |
+| `--serve` | off | Start the dashboard without the note for scripts. With no terminal attached (a script, a service or an AI agent), a plain start first prints how to get one answer that ends by itself with `--try`, then starts the dashboard as usual. `--serve` leaves that note out. |
 | `--once` | off | Do one price check, print a summary, and exit (handy for scheduled jobs: run it at least hourly so no candle is skipped). |
 | `--version` | | Print the version and exit. |
 
