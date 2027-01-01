@@ -699,8 +699,9 @@ class Hunt:
             raise HuntError(f"{survivor['id']} was already approved on {survivor['approved_at']}")
         if survivor["status"] != "ready":
             raise HuntError(f"{survivor['id']} is not ready: it needs {PAPER_DAYS} paper days with a Sharpe of "
-                            f"{BAR} or more after fees (now {survivor['paper']['days']} days, Sharpe "
-                            f"{survivor['paper']['sharpe']})")
+                            f"{BAR} or more after fees and under a {PAPER_LUCK * 100:g}% chance of luck (now "
+                            f"{survivor['paper']['days']} days, Sharpe {survivor['paper']['sharpe']}, "
+                            f"{survivor['paper'].get('luck_pct', 100)}% chance of luck)")
         entry = {"id": survivor["id"], "at": datetime.fromtimestamp(self.clock(), timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
                  "spec": survivor["spec"], "paper": {k: survivor["paper"][k] for k in ("days", "return_pct", "sharpe")},
                  "note": "Approved by the person running this fund. Mini Hedge Fund places no real orders."}
