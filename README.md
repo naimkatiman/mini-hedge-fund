@@ -216,10 +216,11 @@ Five roles are kept apart so that no part can approve its own idea:
    family (the same entry signal with main settings within about half of each other) gets this
    look, so a crowd of near-copies cannot use up the held-back prices.
 5. **Paper trading.** A survivor gets its own $10,000 of paper money from the day it passes. Those
-   prices did not exist when it was chosen, so this is the only truly unseen test. After 90 paper
-   days or more, with a Sharpe of 1.5 or more after fees and under a 1% chance that luck did it, the
-   dashboard marks it ready for you. Most good rules need a year or longer.
-   One that is still not ready after 730 days is dropped.
+   prices did not exist when it was chosen, so this is the only truly unseen test. The
+   dashboard marks it ready for you once its paper record has a Sharpe of 1.5 or more after fees
+   and under a 1% chance that luck did it. That rarely takes less than half a year, and a good
+   rule often needs more than a year. One that is not ready after 730 days is dropped. About 6 in
+   100 rules with no edge still get through over those two years, so ready never means proven.
 
 **The weekly review.** Once a week the hunter takes the best survivor still standing, changes one
 setting (a different one each week) and lets the new version fight it. The challenger counts as

@@ -11,8 +11,8 @@ Five roles, kept apart on purpose:
   each rule one look, charges fees, needs a Sharpe ratio of at least 1.5, and lowers its verdict for
   every rule it has ever judged: the more looks, the more likely the best one is luck.
 - **Paper trading** starts a survivor with its own $10,000 of paper money on the day it passes. Only
-  this period is truly unseen. After 90 paper days or more, with a Sharpe of 1.5 or more and
-  under a 1% chance that luck did it, it is ready for you.
+  this period is truly unseen. It is ready for you once its paper record has a Sharpe of 1.5 or more
+  and under a 1% chance that luck did it, which rarely takes less than half a year.
 
 Nothing here can approve a rule for real money, and nothing here places a real order: Mini Hedge Fund
 has no connection to any broker or exchange. ``--approve`` only records your decision.
@@ -56,10 +56,11 @@ BRAKE_FROM, BRAKE_TO = 0.10, 0.30  # new positions shrink from full size 10% und
 STALE_GAP_DAYS = 3  # no new position right after a gap of this many days in the prices (missing or late data)
 TOO_FAST_SHARPE = 3.0  # a paper Sharpe above this, and above twice the held-back one, is flagged, not trusted
 REVIEW_DAYS = 7  # the weekly review: one changed setting, challenger against champion
-PAPER_DAYS = 90  # paper trading days before a survivor can be ready for you
+PAPER_DAYS = 90  # never ready before this many paper days (PAPER_LUCK rarely allows it in under half a year)
 PAPER_GIVE_UP = 730  # a survivor that has not proved itself after this many paper days is dropped
 PAPER_LUCK = 0.01  # the paper record alone must be this unlikely for a rule with no edge. It is strict because
-# the hunter looks every day: with a Sharpe of 1.5 alone, 39% of worthless rules were ready at some point
+# the hunter looks every day: with a Sharpe of 1.5 alone, 39% of worthless rules were ready within 180 days.
+# With this it is almost none in 180 days and about 6% in 730
 MAX_WINDOW = 250  # longest look-back of any rule, in days (the fund hands strategies 300)
 
 HUNT_DIR = "hunt"
@@ -698,12 +699,12 @@ class Hunt:
         if survivor["status"] == "approved":
             raise HuntError(f"{survivor['id']} was already approved on {survivor['approved_at']}")
         if survivor["status"] != "ready":
-            raise HuntError(f"{survivor['id']} is not ready: it needs {PAPER_DAYS} paper days with a Sharpe of "
+            raise HuntError(f"{survivor['id']} is not ready: it needs at least {PAPER_DAYS} paper days, a Sharpe of "
                             f"{BAR} or more after fees and under a {PAPER_LUCK * 100:g}% chance of luck (now "
                             f"{survivor['paper']['days']} days, Sharpe {survivor['paper']['sharpe']}, "
                             f"{survivor['paper'].get('luck_pct', 100)}% chance of luck)")
         entry = {"id": survivor["id"], "at": datetime.fromtimestamp(self.clock(), timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-                 "spec": survivor["spec"], "paper": {k: survivor["paper"][k] for k in ("days", "return_pct", "sharpe")},
+                 "spec": survivor["spec"], "paper": {k: survivor["paper"][k] for k in ("days", "return_pct", "sharpe", "luck_pct")},
                  "note": "Approved by the person running this fund. Mini Hedge Fund places no real orders."}
         self._append(APPROVALS_FILE, entry)
         self.write_summary()

@@ -294,7 +294,7 @@ class TooFastTest(unittest.TestCase):
 
 class PaperGateTest(unittest.TestCase):
     def test_worthless_rules_are_rarely_ready(self):
-        """200 paper records with no edge at all, looked at on day 90, 120, 150 and 179, as the hunter would."""
+        """200 paper records with no edge at all, looked at now and then until the day before they are dropped."""
         rng, ready = random.Random(5), 0
         h = hunt.Hunt(Path(tempfile.mkdtemp()), FEE, SLIP, prices=lambda: market(), clock=lambda: NOW)
         h.ideas = [{"n": 7, "id": "abc123abc123", "verdict": "survived", "rule": "r", "spec": {"entry": "x"},
@@ -302,9 +302,9 @@ class PaperGateTest(unittest.TestCase):
         h.candles = {"BTC": []}
         for _ in range(200):
             curve = [hunt.CAPITAL]
-            for _ in range(179):
+            for _ in range(729):
                 curve.append(curve[-1] * (1 + rng.gauss(0, 0.02)))
-            for days in (90, 120, 150, 179):
+            for days in (90, 120, 150, 179, 270, 365, 450, 540, 635, 729):
                 part = curve[:days + 1]
                 with mock.patch.object(hunt, "replay", return_value={
                         "days": days, "curve": part[1:], "return_pct": (part[-1] / part[0] - 1) * 100,
