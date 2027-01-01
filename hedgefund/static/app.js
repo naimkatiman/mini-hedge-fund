@@ -819,7 +819,7 @@ function renderHunt() {
   setText($("hunt-h"), living.length ? "Strategy hunter: " + n(living.length) + " of " + n(h.tried) + " ideas still standing"
     : "Strategy hunter: " + n(h.tried) + " ideas tried, none survived");
   setText($("hunt-lede"), "Each idea is replayed with fees on " + h.search_prices + ". The few that do well, and survive a skeptic's attempts to break them, get one look at prices the hunter never chose from (" + h.held_back_prices +
-    ") and must reach a Sharpe ratio of " + h.bar + " there, with the chance of luck adjusted for every look. Survivors then paper trade with their own $10,000 for " + h.paper_days + " days before you can approve them.");
+    ") and must reach a Sharpe ratio of " + h.bar + " there, with the chance of luck adjusted for every look. Survivors then paper trade with their own $10,000 until their result has a Sharpe ratio of " + h.bar + " and under a 1% chance of luck. That rarely takes less than half a year, and only then can you approve them.");
   const reasons = Object.entries(h.kill_reasons || {}).map(([k, v]) => n(v) + " " + k).join(", ");
   setHtml($("hunt-facts"), [["Tried", n(h.tried)], ["Killed", n(h.killed)], ["Survived", n(h.survived)], ["Judged on unseen prices", n(h.looks)]]
     .map(([k, v]) => "<div><dt>" + esc(k) + "</dt><dd>" + esc(v) + "</dd></div>").join(""));
@@ -828,7 +828,7 @@ function renderHunt() {
     rows.map((r) => {
       const p = r.paper || {};
       return '<tr><th scope="row" class="l"><b>' + esc(r.id.slice(0, 6)) + "</b><small>" + esc(r.rule) + "</small></th><td>" + esc(fmtNum(r.held_back_sharpe, 2, 2)) + "</td><td>" + esc(n(r.tries)) + "</td><td>" + esc(r.paper_since) +
-        "</td><td>" + (p.days > 1 ? (p.return_pct >= 0 ? "+" : "") + esc(fmtNum(p.return_pct, 1, 1)) + "%<small>" + esc(n(p.days)) + " days" + (isNum(p.sharpe) ? ", Sharpe " + esc(fmtNum(p.sharpe, 2, 2)) : "") + "</small>" : "starts tomorrow") +
+        "</td><td>" + (p.days > 1 ? (p.return_pct >= 0 ? "+" : "") + esc(fmtNum(p.return_pct, 1, 1)) + "%<small>" + esc(n(p.days)) + " days" + (isNum(p.sharpe) ? ", Sharpe " + esc(fmtNum(p.sharpe, 2, 2)) : "") + (isNum(p.luck_pct) ? ", " + esc(fmtNum(p.luck_pct, 1, 1)) + "% chance of luck" : "") + "</small>" : "starts tomorrow") +
         '</td><td class="l">' + esc(HUNT_STATUS[r.status] || r.status) + "</td></tr>";
     }).join("") + "</tbody></table>" : "");
   setText($("hunt-foot"), (reasons ? "Why ideas were killed: " + reasons + ". " : "") + "Every idea is in hunt/ideas.jsonl, killed ones included. Paper money only: approving a rule records your decision and places no order." +
