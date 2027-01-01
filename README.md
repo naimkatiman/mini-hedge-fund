@@ -217,8 +217,8 @@ Five roles are kept apart so that no part can approve its own idea:
    look, so a crowd of near-copies cannot use up the held-back prices.
 5. **Paper trading.** A survivor gets its own $10,000 of paper money from the day it passes. Those
    prices did not exist when it was chosen, so this is the only truly unseen test. After 90 paper
-   days with a Sharpe of 1.5 or more after fees, the dashboard marks it ready for you. After 180
-   days under the bar, it is dropped.
+   days or more, with a Sharpe of 1.5 or more after fees and under a 1% chance that luck did it, the
+   dashboard marks it ready for you. Most good rules need a year or longer. After 730 days it is dropped.
 
 **The weekly review.** Once a week the hunter takes the best survivor still standing, changes one
 setting (a different one each week) and lets the new version fight it. The challenger counts as

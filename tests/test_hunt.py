@@ -131,7 +131,7 @@ class HuntTest(unittest.TestCase):
                              and e["held_back"]["luck_after_looks_pct"] < 5 else "killed")
 
     def test_survivor_paper_trades_then_waits_for_approval(self):
-        relaxed = mock.patch.multiple(hunt, BAR=-99, SEARCH_BAR=-99, MIN_TRADES=0, LUCK_BAR=2)
+        relaxed = mock.patch.multiple(hunt, BAR=-99, SEARCH_BAR=-99, MIN_TRADES=0, LUCK_BAR=2, PAPER_LUCK=2)
         prices = market(drift=0.003, extra_days=120)
         folder = tempfile.mkdtemp()
         with relaxed, mock.patch.object(hunt.Skeptic, "attack", return_value=({}, None)):
@@ -284,12 +284,38 @@ class TooFastTest(unittest.TestCase):
         h.ideas = [{"n": 7, "id": "abc123abc123", "verdict": "survived", "rule": "r", "spec": {"entry": "x"},
                     "held_back": {"sharpe": 1.6, "looks": 3}, "paper_since": hunt.day_start(NOW)}]
         h.candles = {"BTC": []}
-        fast = {"days": 120, "return_pct": 80.0, "sharpe": 4.2, "trades": 9}
+        fast = {"days": 120, "return_pct": 80.0, "sharpe": 4.2, "trades": 9, "luck_pct": 0.5}
         with mock.patch.object(hunt, "paper", return_value=fast):
             (row,) = h.survivors()
         self.assertEqual(row["status"], "too fast")
         with mock.patch.object(hunt, "paper", return_value=dict(fast, sharpe=2.0)):
             self.assertEqual(h.survivors()[0]["status"], "ready")
+
+
+class PaperGateTest(unittest.TestCase):
+    def test_worthless_rules_are_rarely_ready(self):
+        """200 paper records with no edge at all, looked at on day 90, 120, 150 and 179, as the hunter would."""
+        rng, ready = random.Random(5), 0
+        h = hunt.Hunt(Path(tempfile.mkdtemp()), FEE, SLIP, prices=lambda: market(), clock=lambda: NOW)
+        h.ideas = [{"n": 7, "id": "abc123abc123", "verdict": "survived", "rule": "r", "spec": {"entry": "x"},
+                    "held_back": {"sharpe": 1.6, "looks": 3}, "paper_since": hunt.day_start(NOW)}]
+        h.candles = {"BTC": []}
+        for _ in range(200):
+            curve = [hunt.CAPITAL]
+            for _ in range(179):
+                curve.append(curve[-1] * (1 + rng.gauss(0, 0.02)))
+            for days in (90, 120, 150, 179):
+                part = curve[:days + 1]
+                with mock.patch.object(hunt, "replay", return_value={
+                        "days": days, "curve": part[1:], "return_pct": (part[-1] / part[0] - 1) * 100,
+                        "sharpe": round(hunt.sharpe(part), 2), "trades": 9}), \
+                        mock.patch.object(hunt, "luck", return_value=0):  # the normal figure alone keeps this quick
+                    h.candles = {"BTC": [mock.Mock(t=hunt.day_start(NOW) + d * DAY) for d in range(days)]}
+                    h.clock = lambda days=days: NOW + days * DAY
+                    if h.survivors()[0]["status"] == "ready":
+                        ready += 1
+                        break
+        self.assertLessEqual(ready, 10, f"{ready} of 200 worthless rules were called ready")
 
 
 class WeeklyReviewTest(unittest.TestCase):

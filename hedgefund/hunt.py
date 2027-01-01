@@ -11,7 +11,8 @@ Five roles, kept apart on purpose:
   each rule one look, charges fees, needs a Sharpe ratio of at least 1.5, and lowers its verdict for
   every rule it has ever judged: the more looks, the more likely the best one is luck.
 - **Paper trading** starts a survivor with its own $10,000 of paper money on the day it passes. Only
-  this period is truly unseen. After 90 paper days with a Sharpe of 1.5 or more it is ready for you.
+  this period is truly unseen. After 90 paper days or more, with a Sharpe of 1.5 or more and
+  under a 1% chance that luck did it, it is ready for you.
 
 Nothing here can approve a rule for real money, and nothing here places a real order: Mini Hedge Fund
 has no connection to any broker or exchange. ``--approve`` only records your decision.
@@ -56,7 +57,9 @@ STALE_GAP_DAYS = 3  # no new position right after a gap of this many days in the
 TOO_FAST_SHARPE = 3.0  # a paper Sharpe above this, and above twice the held-back one, is flagged, not trusted
 REVIEW_DAYS = 7  # the weekly review: one changed setting, challenger against champion
 PAPER_DAYS = 90  # paper trading days before a survivor can be ready for you
-PAPER_GIVE_UP = 180  # a survivor still under the bar after this many paper days is dropped
+PAPER_GIVE_UP = 730  # a survivor that has not proved itself after this many paper days is dropped
+PAPER_LUCK = 0.01  # the paper record alone must be this unlikely for a rule with no edge. It is strict because
+# the hunter looks every day: with a Sharpe of 1.5 alone, 39% of worthless rules were ready at some point
 MAX_WINDOW = 250  # longest look-back of any rule, in days (the fund hands strategies 300)
 
 HUNT_DIR = "hunt"
@@ -456,7 +459,7 @@ def paper(spec: dict, candles: dict[str, list[Candle]], since: int, fee: float, 
     result = replay(spec, candles, since, fee, slippage)
     if not result:
         return {"days": 0, "return_pct": 0.0, "sharpe": None, "trades": 0}
-    result.pop("curve")
+    result["luck_pct"] = round(chance_of_luck([CAPITAL, *result.pop("curve")]) * 100, 2)
     return result
 
 
@@ -640,7 +643,8 @@ class Hunt:
                 status = "approved"
             elif too_fast:
                 status = "too fast"
-            elif days >= PAPER_DAYS and score is not None and score >= BAR and result["return_pct"] > 0:
+            elif (days >= PAPER_DAYS and score is not None and score >= BAR and result["return_pct"] > 0
+                  and result.get("luck_pct", 100.0) < PAPER_LUCK * 100):
                 status = "ready"
             elif days >= PAPER_GIVE_UP:
                 status = "dropped"
