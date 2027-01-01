@@ -61,7 +61,9 @@ jobs:
           set -e
           [ "$code" = 0 ] || [ "$code" = 3 ] || { echo "--try exited $code"; exit 1; }
           python -c "import json; d = json.load(open('try.json')); assert d['prices']['synthetic'] and d['tries_on_these_prices'] == 1"
-          python -c "import subprocess, sys; r = subprocess.run([sys.executable, 'fund.py', '--demo', '--no-browser', '--data-dir', 'tmpdata-noterm'], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, timeout=60); assert r.returncode == 2 and '--try' in r.stderr, (r.returncode, r.stderr)"
+
+      - name: Start with no terminal, the way a script or a service does (must still serve the dashboard)
+        run: python -m unittest discover -s tests -p test_trial.py -k test_a_start_with_no_terminal -v
 
       - name: Export a demo record and verify it
         run: |

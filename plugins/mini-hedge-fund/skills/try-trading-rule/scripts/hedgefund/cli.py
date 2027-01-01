@@ -308,10 +308,10 @@ def run_live(config: Config, engine: Engine, lock: FundLock) -> int:
 
 
 NO_TERMINAL_HELP = (
-    "Mini Hedge Fund's dashboard runs until it is stopped, and no terminal is attached, so it did not start.\n"
+    "No terminal is attached, so here is the short way first: the dashboard starting now runs until it is stopped.\n"
     "For one answer that ends by itself, test a rule: python fund.py --try trend1d --set fast=10 --set slow=30 --json\n"
     "  (exit 0: it met the bar, 3: it did not; every try on the same prices is counted)\n"
-    "Other one-shot commands: --once, --long-replay, --doctor. To start the dashboard anyway, add --serve."
+    "Other one-shot commands: --once, --long-replay, --doctor. Add --serve to start the dashboard without this note."
 )
 
 
@@ -566,8 +566,9 @@ def main(argv=None, prog: str = "mini-hedge-fund") -> int:
         feed = DemoFeed(seed=config.seed) if config.demo else MarketFeed(twelve_data_key=config.twelve_data_key)
         return run_long_replay(config, feed)
     if not (config.once or config.export_dir or config.serve) and no_terminal():
-        print(NO_TERMINAL_HELP, file=sys.stderr)  # before the fund is opened, so nothing is made or wiped
-        return 2
+        # a script, a service or an AI agent: say how to get one answer that ends, then start as asked
+        # (refusing to start broke nohup, services and the site's daily start check)
+        print(NO_TERMINAL_HELP, file=sys.stderr, flush=True)
     lock = FundLock(config.data_dir)
     try:
         lock.acquire()  # one process per fund, or two would overwrite each other's trades

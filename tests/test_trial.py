@@ -219,15 +219,39 @@ class CommandLineTest(unittest.TestCase):
             cli.main(["--onse"])
         self.assertIn("did you mean --once?", err.getvalue())
 
-    def test_no_terminal_prints_how_to_try_instead_of_hanging(self):
-        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(cli, "no_terminal", return_value=True):
-            err = io.StringIO()
-            with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
-                code = cli.main(["--demo", "--no-browser", "--reset", "--yes", "--data-dir", tmp])
-            self.assertEqual(code, 2)
-            self.assertIn("--try trend1d", err.getvalue())
-            self.assertIn("--serve", err.getvalue())
-            self.assertEqual(list(Path(tmp).iterdir()), [])  # no fund was made or wiped
+    def test_a_start_with_no_terminal_says_how_to_try_and_still_serves(self):
+        """Regression: refusing to start with no terminal broke nohup, services and the site's daily start
+        check. It now says how to get one answer that ends, then starts the dashboard as asked."""
+        import socket
+        import subprocess
+        import sys
+        import time
+        import urllib.request
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            port = probe.getsockname()[1]
+        root = Path(__file__).resolve().parent.parent
+        with tempfile.TemporaryDirectory() as tmp:
+            child = subprocess.Popen([sys.executable, str(root / "fund.py"), "--demo", "--no-browser", "--port", str(port),
+                                      "--data-dir", tmp], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                     stderr=subprocess.PIPE, text=True)
+            try:
+                answer, deadline = None, time.monotonic() + 60
+                while answer is None and time.monotonic() < deadline and child.poll() is None:
+                    try:
+                        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/state", timeout=2) as response:
+                            answer = response.status
+                    except OSError:
+                        time.sleep(0.3)
+                self.assertEqual(answer, 200)
+            finally:
+                child.terminate()
+                try:
+                    _, err = child.communicate(timeout=20)
+                except subprocess.TimeoutExpired:
+                    child.kill()
+                    _, err = child.communicate()
+        self.assertIn("--try trend1d", err)
 
     def test_no_option_takes_a_broker_or_exchange_key(self):
         """Paper only: no command-line option may accept an exchange, broker or wallet credential."""
