@@ -16,6 +16,11 @@ command, no account, no API key, nothing to install.
 python fund.py
 ```
 
+**For scripts and AI agents:** `python fund.py --try trend1d --set fast=10 --set slow=30 --json` tests one
+rule against buying and holding, after fees, and exits: 0 met the bar, 3 did not. Every setting tried is
+counted, so the best of many tries is judged as one of many. More in
+[Test one rule, then stop](#test-one-rule-then-stop-for-scripts-and-ai-agents) and [AGENTS.md](AGENTS.md).
+
 ![Two simple robots against buy-and-hold over 6 days, 3 weeks, 3 months and 1.5 years](docs/long-replay.svg)
 
 <sub>The long replay on real Kraken prices, 22 Dec 2026: `python fund.py --long-replay`. Over
